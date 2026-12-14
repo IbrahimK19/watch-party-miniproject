@@ -95,3 +95,12 @@ test('an explicit end reaches EOF even within the normal deadband',async()=>{
     assert.equal(c.step({...input,position:89.997}).seek,90);
     assert.equal(c.step({...input,position:90,paused:true}).seek,undefined);
 });
+
+test('reject speeds outside the room clock and avoid accelerating near underrun',async()=>{
+    const c=await follower();
+    assert.equal(c.accept({...beacon,rate:1.5},'H',10000,false),false);
+    assert.equal(c.step({...input,position:9.6,bufferAhead:0.1}).playbackRate,1);
+    assert.ok(c.step({...input,position:9.6,bufferAhead:3}).playbackRate>1);
+    assert.ok(c.accept({...snapshot,action:'seek',sequence:4,revision:4,position:23},'H',10000,true));
+    assert.equal(c.step(input).reason,'seek');
+});

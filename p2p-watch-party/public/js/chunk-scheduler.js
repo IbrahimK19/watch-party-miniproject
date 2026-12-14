@@ -1,10 +1,10 @@
 export class ChunkScheduler {
     // Use the actual read cursor for variable bitrate files. Average bitrate
     // only estimates deadlines beyond that point, never the requested bytes.
-    deadlines({cursor,total,duration,rate,buffered}) {
+    deadlines({cursor,total,duration,rate,buffered,target=6}) {
         const speed = rate || 1;
         const perSecond = duration > 0 && Number.isFinite(duration) ? total*speed/duration : 12;
-        const seconds = Math.max(0,6-buffered/speed);
+        const seconds = Math.max(0,target-buffered/speed);
         return {band:Math.max(1,Math.ceil(perSecond)),
             end:Math.min(total,cursor+Math.min(128,Math.ceil(seconds*perSecond)))};
     }
@@ -70,7 +70,9 @@ export class ChunkScheduler {
             const penalty = peer.slowUntil > now ? 10 : 0;
             const latency = Math.min(4,(peer.responseMs || 150)/500);
             const upload = peer.peerId === hostId && !urgent ? 1.25 : 0;
-            return penalty + latency + upload + peer.inflight.size/peer.windowSize;
+            const capacity = peer.meter?.download || 0;
+            const transfer = capacity ? Math.min(2,65536/capacity) : 0;
+            return penalty + latency + transfer + upload + peer.inflight.size/peer.windowSize;
         };
         return pool.sort((a,b)=>cost(a)-cost(b))[0];
     }

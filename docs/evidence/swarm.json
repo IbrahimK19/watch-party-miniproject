@@ -1,0 +1,124 @@
+{
+  "network": "Local WebRTC, independent browser processes, one trial per mode",
+  "node": "v26.12.0",
+  "platform": "win32",
+  "browser": "Chrome/158.0.8127.108",
+  "fixture": "watch-48.mp4",
+  "bytes": 11607731,
+  "sha256": "152606874fde2a7a47cb06e942334d2c0b0994844cc9c19ee4644077946122a6",
+  "baseline": {
+    "mode": "host-only",
+    "ids": [
+      "peer_bc5a4b34-f3e3-43f6-8d55-a86d75c95734",
+      "peer_d66c0c1a-c7da-4255-8510-aa772b08b643",
+      "peer_fa4a3be4-3f2d-411a-9ae0-db226452c79b"
+    ],
+    "chunkSize": 65536,
+    "total": 178,
+    "hostBytes": 23215462,
+    "guestBytes": 0,
+    "guestCompletionMs": [
+      8921,
+      9312
+    ],
+    "redundantBytes": 0,
+    "pathsAtFirstRequest": [
+      {},
+      {
+        "peer_bc5a4b34-f3e3-43f6-8d55-a86d75c95734": "Direct"
+      },
+      {
+        "peer_bc5a4b34-f3e3-43f6-8d55-a86d75c95734": "Direct"
+      }
+    ],
+    "framePayloadCounts": {
+      "7859": 2,
+      "16384": 1416
+    },
+    "blockedAdvertisements": 532
+  },
+  "swarm": {
+    "mode": "swarm",
+    "ids": [
+      "peer_59982b41-ac32-4a46-86bd-d74b94f71a49",
+      "peer_b8c35a18-a62d-4da6-afbe-7a6d677a14d2",
+      "peer_1b37ea52-cce4-42d9-9aca-6ff228e07a78"
+    ],
+    "chunkSize": 65536,
+    "total": 178,
+    "hostBytes": 15678822,
+    "guestBytes": 7536640,
+    "guestCompletionMs": [
+      7909,
+      7907
+    ],
+    "redundantBytes": 0,
+    "pathsAtFirstRequest": [
+      {},
+      {
+        "peer_59982b41-ac32-4a46-86bd-d74b94f71a49": "Direct",
+        "peer_1b37ea52-cce4-42d9-9aca-6ff228e07a78": "Direct"
+      },
+      {
+        "peer_59982b41-ac32-4a46-86bd-d74b94f71a49": "Direct",
+        "peer_b8c35a18-a62d-4da6-afbe-7a6d677a14d2": "Direct"
+      }
+    ],
+    "framePayloadCounts": {
+      "7859": 2,
+      "16384": 1416
+    },
+    "blockedAdvertisements": 0,
+    "provenance": {
+      "original": "peer_59982b41-ac32-4a46-86bd-d74b94f71a49",
+      "sender": "peer_1b37ea52-cce4-42d9-9aca-6ff228e07a78",
+      "receiver": "peer_b8c35a18-a62d-4da6-afbe-7a6d677a14d2",
+      "mediaId": "e5fe6c13-1c66-430a-a844-6e61f15be268",
+      "index": 12,
+      "offset": 786432,
+      "verifiedBytes": 65536,
+      "sha256": "cf1092281efb8e79177f291d570f6c9fc3c0a709297c8e93ad331070fa4510b4",
+      "sourceRequest": 13,
+      "relayRequest": 15,
+      "payloadBlocks": [
+        16384,
+        16384,
+        16384,
+        16384
+      ],
+      "seederVerifiedMs": 1453.2999999523163,
+      "seederUploadMs": 1485.5,
+      "piecesOwnedAtSend": 13,
+      "status": "Both stores reconstructed and byte-matched"
+    },
+    "overlap": {
+      "receiver": "peer_b8c35a18-a62d-4da6-afbe-7a6d677a14d2",
+      "requests": [
+        {
+          "from": "peer_59982b41-ac32-4a46-86bd-d74b94f71a49",
+          "mediaId": "e5fe6c13-1c66-430a-a844-6e61f15be268",
+          "requestId": 10,
+          "index": 9,
+          "sentMs": 1912.3999999761581,
+          "receivedBytes": 65536,
+          "lastFrameMs": 2215.2999999523163,
+          "verifiedBytes": 65536,
+          "verifiedMs": 2214.399999976158
+        },
+        {
+          "from": "peer_1b37ea52-cce4-42d9-9aca-6ff228e07a78",
+          "mediaId": "e5fe6c13-1c66-430a-a844-6e61f15be268",
+          "requestId": 15,
+          "index": 12,
+          "sentMs": 2150.1999999284744,
+          "receivedBytes": 65536,
+          "lastFrameMs": 2204.7999999523163,
+          "verifiedBytes": 65536,
+          "verifiedMs": 2204.5999999046326
+        }
+      ]
+    }
+  },
+  "hostPayloadDifference": 7536640,
+  "browserErrors": []
+}

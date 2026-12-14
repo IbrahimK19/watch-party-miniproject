@@ -3,7 +3,8 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {tab,tabs,errors,delay,waitFor}=require('./browser_rooms.cjs');
 const [origin,,debug]=process.argv.slice(2);
-const out=path.join(__dirname,'../../docs/PLAYBACK_SOAK.csv');
+const out=process.env.SOAK_RESULTS || path.join(__dirname,'../../docs/evidence/soak.csv');
+fs.mkdirSync(path.dirname(out),{recursive:true});
 const snapshot=`[performance.timeOrigin+performance.now(),localVideo.currentTime,
     localVideo.getVideoPlaybackQuality().totalVideoFrames,localVideo.playbackRate,localVideo.readyState,
     Number(telemetrySeeks.textContent),Number(localVideo.paused)]`;
@@ -43,7 +44,7 @@ async function main(){
     values.sort((a,b)=>a-b);
     const median=values[Math.floor(values.length/2)],p95=values[Math.ceil(values.length*.95)-1];
     console.log({samples:values.length,median,p95});
-    assert.ok(median<100 && p95<300);
+    assert.ok(median<100 && p95<=250);
     assert.deepEqual(errors,[]);
 }
 main().catch(e=>{console.error(e,errors.slice(0,2));process.exitCode=1}).finally(async()=>{for(const p of tabs)await p.close()});

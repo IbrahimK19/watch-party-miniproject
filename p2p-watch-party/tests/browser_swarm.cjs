@@ -4,12 +4,13 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {createHash}=require('node:crypto');
 const {tab,tabs,errors,waitFor,delay}=require('./browser_rooms.cjs');
+const {traceTransfers,measureDistribution}=require('./swarm_evidence.cjs');
 const [origin,...profiles]=process.argv.slice(2);
 const file=path.join(process.env.MP4_FIXTURES,'watch-48.mp4');
 const source=fs.readFileSync(file);
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 
-async function observe(total,header){
+async function observe(total,header,injectDuplicates){
     const {ChunkStore}=await import('/js/chunk-store.js');
     const add=ChunkStore.prototype.add;
     const m=window.metrics={sent:0,frames:0,stalls:0,duplicates:0,blocked:0};
@@ -42,7 +43,7 @@ async function observe(total,header){
                 m.alternate=this!==window.droppedChannel;
             }
             if(hold.has(req.index)){m.blocked++;return}
-            if(!m.duplicates){send.call(this,data);m.duplicates++}
+            if(injectDuplicates && !m.duplicates){send.call(this,data);m.duplicates++}
         }
         send.call(this,data);
         if(typeof data!=='string')m.sent+=data.byteLength-header;
@@ -72,7 +73,7 @@ async function verify(p,isHost,total,chunkSize){
     assert.ok(source.equals(bytes));
     assert.equal(digest(bytes),digest(source));
 }
-async function run(count,loss=false){
+async function run(count,loss=false,mode=null){
     const {HEADER,CHUNK_SIZE}=await import('../public/js/binary-transfer.js');
     const total=Math.ceil(source.length/CHUNK_SIZE);
     const room='swarm-'+Date.now();
@@ -80,18 +81,28 @@ async function run(count,loss=false){
     async function join(i){
         const p=await tab('/',origin,profiles[i]);
         peers[i]=p;
-        await p.read('('+observe+')('+total+','+HEADER+')');
-        if(!loss && i===2)await p.read('window.dropOnce=true');
+        await p.read('('+observe+')('+total+','+HEADER+','+!mode+')');
+        if(mode)await p.read('('+traceTransfers+')('+HEADER+','+(i>0 && mode==='host-only')+')');
+        if(!loss && !mode && i===2)await p.read('window.dropOnce=true');
         if(loss && i)await p.read(i===1?'hold.add(60)':'hold.add(60);hold.add(40)');
         starts[i]=Date.now();
         await p.join(room,'Peer'+i,i?'guest':'host');
         return p;
     }
     const h=await join(0),first=await join(1);
-    if(loss)await join(2);
+    if(loss || mode)await join(2);
+    if(mode)await Promise.all(peers.map(p=>waitFor(()=>p.read('trace.opened===2'))));
     const start=starts[1]=Date.now();
     await select(h);
-    if(loss){
+    let result;
+    if(mode){
+        // Both measurements start with a connected mesh and a paused room. No
+        // artificial losses, duplicate requests or late joins in either mode.
+        await Promise.all(peers.slice(1).map(p=>waitFor(()=>p.read('!!metrics.done'))));
+        await Promise.all(peers.map((p,i)=>verify(p,i===0,total,CHUNK_SIZE)));
+        result=await measureDistribution({mode,peers,start,source,chunkSize:CHUNK_SIZE});
+        console.log('Measured distribution',JSON.stringify(result));
+    }else if(loss){
         const last=peers[2];
         await waitFor(()=>first.read('window.store?.size==='+ (total-1)));
         await waitFor(()=>last.read('window.store?.size==='+ (total-2)));
@@ -134,12 +145,22 @@ async function run(count,loss=false){
         console.log('All byte comparisons passed',digest(source));
     }
     for(const p of peers)await p.close();
+    return result;
 }
 async function main(){
     assert.equal(new Set(profiles).size,4);
     await run(3);
     await run(4);
     await run(3,true);
+    const baseline=await run(3,false,'host-only');
+    const swarm=await run(3,false,'swarm');
     assert.deepEqual(errors,[]);
+    const report={
+        network:'Local WebRTC, independent browser processes, one trial per mode',
+        node:process.version, platform:process.platform, browser:(await (await fetch(profiles[0]+'/json/version')).json()).Browser,
+        fixture:path.basename(file), bytes:source.length, sha256:digest(source),
+        baseline,swarm,hostPayloadDifference:baseline.hostBytes-swarm.hostBytes,browserErrors:errors
+    };
+    if(process.env.SWARM_RESULTS)fs.writeFileSync(process.env.SWARM_RESULTS,JSON.stringify(report,null,2)+'\n');
 }
 main().catch(e=>{console.error(e,errors.slice(0,2));process.exitCode=1}).finally(async()=>{for(const p of tabs)await p.close()});

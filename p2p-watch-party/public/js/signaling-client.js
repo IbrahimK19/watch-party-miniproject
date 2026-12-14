@@ -30,7 +30,7 @@ export class SignalingClient {
             let message;
             try {
                 message = JSON.parse(event.data);
-            } catch (error) {
+            } catch {
                 return;
             }
             this.handlers.onMessage?.(message);
@@ -40,6 +40,10 @@ export class SignalingClient {
 
     send(message) {
         if (this.socket?.readyState === WebSocket.OPEN) {
+            if (this.socket.bufferedAmount>512*1024) {
+                this.socket.close(4001,'Signaling queue full');
+                return false;
+            }
             const data = typeof message === 'string' ? JSON.parse(message) : message;
             if (data.version === 1) {
                 const { version, type, roomId, ...payload } = data;

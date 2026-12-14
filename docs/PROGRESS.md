@@ -1,3 +1,46 @@
+# Resume from this checkpoint
+
+December 13, 2026. Work in E:\watch_party_project on engineering/verified-watch-party. Original main b6b8ecd is untouched. No push or deployment. Preserve both committed and unstaged work. Check git status and git log before proceeding. The task is the autonomous engineering brief in C:\Users\habib\.codex\attachments\767d0d98-37fb-4ce9-a2b9-7bb1ea4f1bc2\Pasted text.txt. Academic source is docs/SYNOPSIS.md. Consult REQUIREMENTS, REQUIREMENTS_TRACEABILITY, IMPLEMENTATION_PLAN and adr/001-evolve-existing-stack. Work through all gates in the brief and save a new checkpoint after each verification cycle.
+
+## December 14 recovery checkpoint
+
+No old project process remained when work resumed. The Chrome 158 soak completed with exit 0 over 1,800,656 ms. It recorded 1,737 pairs, median 33.638 ms, p95 59.074 ms and two corrective seeks before the first sample, none during the observation interval. See evidence/soak.csv. The network retry finished with matched SHA-256 on both links and recovered within 4,138 ms after four seconds of suppressed bulk frames. See evidence/network-rerun.log. A separate swarm run passed all byte comparisons, guest-to-guest provenance for piece 12, overlapping downloads and guest recovery on departure. See evidence/swarm.json.
+
+Strict type checks now pass on the three algorithm modules. All four scale fixtures exist on E. Never treat browser harness startup as a verified result. Require a digest and completion for each scale target. Continue with the quality gates and remaining application and deployment tasks. The first-pass status below describes the interrupted session only.
+
+## December 13, first integration pass
+
+- M0–2 audited the existing application, preserved baseline, reconciled 16 KiB blocks with 64 KiB verification, documented design and test criteria. M3 in progress. Existing tracked dependencies were missing better-sqlite3. Removed dependency copies from the index, npm ci built the native binding on Windows Node 26.12 with Python + VS 2022, then 45 baseline tests passed. Patched ws to 8.23.2, npm audit reported no vulnerabilities.
+- M4–8 implemented server termination and origin, admission-only ICE settings, selected path diagnostics, real block alignment and cancellation. M9–11 added IndexedDB after 32 MiB, adaptive lookahead and aggregate upload cap. M12–17 extended existing sync and SQLite, including ping smoothing, trigger migration and live metadata merge. M18–22 still in progress. See docs/SECURITY_REVIEW.md and docs/MEDIA_PIPELINE.md.
+- 61 Node tests passed during integration. Chrome 158 on Windows loopback passed progressive playback at 32/178 pieces, ranges, fallback, host replacement, tail MP4 and silent MP4. Browser setup race reading DevToolsActivePort fixed. An insertion error in the upload budget initially broke browser startup despite green unit tests. Corrected and retested default browser suites including termination. Disk pressure on C affected first larger tests. Move ALL large fixtures and disposable profiles to E. Do not use earlier failed attempts as verification.
+- Current session started a fresh 30-minute browser soak (tool session 59699). After interruption check docs/evidence/soak.csv for ≥1800000 elapsed milliseconds and the final log for exit and stats. Never assume a previous running process survived. Dedicated QA work on browser_network.cjs and browser_swarm.cjs may still be running. Inspect their files before editing.
+- Remaining steps include strict JSDoc type errors and lint, test scale harness, UI/diagnostics, comparison benchmarks (remove assumed metrics from run_all_benchmarks.js), CI/Docker, evidence, docs, final review and full regression. Do not claim an unverified milestone. Server and storage work may still be unstaged. Commit only reviewed changes. Avoid committing test-output, database files or credentials.
+
+## Local commands
+
+Run PowerShell inside p2p-watch-party. Use npm.cmd ci for a clean install when no tests are active. Existing dependencies are already installed. Run npm.cmd run check, npm.cmd run smoke and npm.cmd run benchmark. Browser harness uses disposable profiles and loopback ports.
+
+```powershell
+$env:TMP=(New-Item -Type Directory -Force ./test-output/tmp).FullName
+$env:TEMP=$env:TMP
+$env:FFMPEG_PATH='C:\Users\habib\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-9.0.2-full_build\bin\ffmpeg.exe'
+$env:MP4_FIXTURES='C:\Users\habib\AppData\Local\Temp\progressive-fixtures-70u9ao'
+node tests/run_binary.cjs
+node tests/run_binary.cjs --progressive
+node tests/run_binary.cjs --sync
+$env:SWARM_RESULTS='../docs/evidence/swarm.json'
+node tests/run_binary.cjs --swarm
+# Run --network, --media_cache, --startup, --eight, --large and --soak independently.
+$env:MP4_FIXTURES=(Resolve-Path test-output/scale).Path
+node tests/run_binary.cjs --scale
+```
+
+If temporary files are gone run node tests/mp4_fixtures.cjs --large --soak with TEMP on E, set MP4_FIXTURES to its printed path and run node tests/scale_fixtures.cjs once there. Allow at least 10 GiB free. Target full 2 GiB transfer with browser quota limitations reported separately.
+
+---
+
+## Historical results on main, before this work
+
 ﻿# Room management and signaling verification
 
 On 2026-12-12 the room and WebSocket scope was repaired in the existing RoomManager, signaling handler and browser client. The task list supplied the implementation details. IMPLEMENTATION_PLAN.md was empty.

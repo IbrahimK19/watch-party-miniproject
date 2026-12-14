@@ -1,6 +1,6 @@
 ﻿const assert = require('node:assert/strict');
 const {tab,tabs,errors,waitFor,delay} = require('./browser_rooms.cjs');
-const [origin,hostDebug,guestDebug] = process.argv.slice(2);
+const [origin,,guestDebug] = process.argv.slice(2);
 
 async function main() {
     const room = 'eight-' + Date.now();

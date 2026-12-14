@@ -4,6 +4,12 @@ const [origin, debuggerUrl] = process.argv.slice(2);
 const tabs = [];
 const errors = [];
 const invites = new Map();
+function sanitized(detail) {
+    return JSON.parse(JSON.stringify(detail, (key, value) => {
+        if (/^(inviteToken|resumeToken|credential)$/i.test(key)) return '[redacted]';
+        return typeof value === 'string' ? value.replace(/#invite=[\w-]+/gi, '#invite=[redacted]') : value;
+    }));
+}
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function waitFor(check) {
     for (let i = 0; i < 180; i++) {
@@ -12,7 +18,7 @@ async function waitFor(check) {
     }
     throw Error('Timed out: ' + check);
 }
-async function tab(path = '/', pageOrigin = origin, debug = debuggerUrl) {
+async function tab(path = '/', pageOrigin = origin, debug = debuggerUrl, disposableProfile = false) {
     const version = await (await fetch(debug + '/json/version')).json();
     const browser = new WebSocket(version.webSocketDebuggerUrl);
     await new Promise(resolve => browser.onopen = resolve);
@@ -27,20 +33,28 @@ async function tab(path = '/', pageOrigin = origin, debug = debuggerUrl) {
             browser.send(JSON.stringify({id, method, params}));
         });
     }
-    const {browserContextId} = await control('Target.createBrowserContext', {disposeOnDetach:true});
+    const {browserContextId} = disposableProfile ? {} : await control('Target.createBrowserContext', {disposeOnDetach:true});
     await control('Browser.grantPermissions', {origin:pageOrigin, browserContextId, permissions:['clipboardReadWrite','clipboardSanitizedWrite']});
     const {targetId} = await control('Target.createTarget', {url:'about:blank', browserContextId});
     const target = (await (await fetch(debug + '/json/list')).json()).find(t => t.id === targetId);
     const ws = new WebSocket(target.webSocketDebuggerUrl);
     await new Promise(resolve => ws.onopen = resolve);
-    let welcomed = false, clientId;
+    let welcomed = false, clientId, membership, confirmEnd = false;
     const pending = new Map();
     let seq = 0;
     ws.onmessage = ({data}) => {
         const m = JSON.parse(data);
+        if (m.method === 'Network.webSocketFrameReceived' && m.params.response.opcode === 1) {
+            const frame = JSON.parse(m.params.response.payloadData);
+            if (frame.type === 'JOINED_ROOM') membership = { hostId: frame.hostId, roomId: frame.roomId };
+        }
+        if (m.method === 'Page.javascriptDialogOpening' && confirmEnd && m.params.type === 'confirm') {
+            confirmEnd = false;
+            call('Page.handleJavaScriptDialog', {accept:true}).catch(err => errors.push(err.message));
+        }
         if (m.method === "Network.webSocketFrameReceived" && m.params.response.payloadData.includes('"WELCOME"')) { welcomed = true; clientId = JSON.parse(m.params.response.payloadData).clientId; }
         if (m.id) pending.get(m.id)?.(m);
-        if (m.method === 'Runtime.exceptionThrown' || (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') || (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error')) errors.push(m.params);
+        if (m.method === 'Runtime.exceptionThrown' || (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') || (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error')) errors.push(sanitized(m.params));
     };
     async function call(method, params = {}) {
         const id = ++seq;
@@ -52,7 +66,12 @@ async function tab(path = '/', pageOrigin = origin, debug = debuggerUrl) {
         return m.result;
     }
     const page = {
-        call, identity: () => clientId,
+        call, identity: () => clientId, membership: () => membership,
+        async endRoom() {
+            confirmEnd = true;
+            await page.click('end-room');
+            assert.equal(confirmEnd, false, 'The host must confirm termination');
+        },
         denyClipboardWrite: () => control('Browser.setPermission', {
             permission:{name:'clipboard-write'}, setting:'denied', origin:pageOrigin, browserContextId
         }),
@@ -109,7 +128,8 @@ async function tab(path = '/', pageOrigin = origin, debug = debuggerUrl) {
         async close() {
             if (!ws || ws.readyState !== 1) return;
             ws.close();
-            await control('Target.disposeBrowserContext', {browserContextId});
+            if (browserContextId) await control('Target.disposeBrowserContext', {browserContextId});
+            else await control('Target.closeTarget',{targetId});
             browser.close();
         }
     };
@@ -145,8 +165,8 @@ async function checkIncompatibleServer() {
 }
 async function main() {
     await checkIncompatibleServer();
-    const status = async () => (await (await fetch(origin + '/api/status')).json()).rooms;
-    assert.equal((await status()).length, 0);
+    const status = async () => (await (await fetch(origin + '/api/status')).json()).totalRooms;
+    assert.equal(await status(), 0);
     const a = await tab(), b = await tab('/?room=MiXeD'), c = await tab(), d = await tab();
     assert.match(await a.read('document.title'), /Watch Party/);
     assert.equal(await b.read('roomIdInput.value'), 'MiXeD');
@@ -172,7 +192,9 @@ async function main() {
     await d.read("roomIdInput.value=''");
     await d.click('hostBtn');
     await waitFor(() => d.read("roomDisplay.textContent.endsWith('(Host)') && roomSetupModal.classList.contains('hidden')"));
-    assert.ok((await status()).some(room => room.hostId === d.identity() && room.roomId !== 'mixed'));
+    assert.equal(await status(), 2);
+    assert.equal(d.membership().hostId, d.identity());
+    assert.notEqual(d.membership().roomId, 'mixed');
     await waitFor(async () => (await a.rows()).length === 2);
     assert.deepEqual(await a.rows(), ['Bob (guest)', 'Guest <b>Two</b> (guest)']);
     assert.deepEqual(await d.rows(), []);
@@ -193,11 +215,13 @@ async function main() {
     await waitFor(async () => (await b.rows()).length === 2);
     await b.close();
     await waitFor(() => c.read("roomDisplay.textContent.includes('Promoted')"));
-    for (const tab of [a,c,d]) {
-        await tab.click('leaveRoomBtn');
-        await waitFor(() => tab.read("!roomSetupModal.classList.contains('hidden')"));
-    }
-    await waitFor(async () => (await status()).length === 0);
+    await d.click('leaveRoomBtn');
+    await waitFor(() => d.read("document.querySelector('#roomSetupModal:not(.hidden)') !== null"));
+    await waitFor(async () => await status() === 1);
+    await c.endRoom();
+    for (const tab of [a,c]) await waitFor(() => tab.read(
+        "document.querySelector('#roomSetupModal:not(.hidden)') !== null && !sessionStorage.getItem('roomMembership')"));
+    await waitFor(async () => await status() === 0);
     assert.deepEqual(errors, []);
     console.log('Cleanup passed. Browser errors', JSON.stringify(errors));
 }

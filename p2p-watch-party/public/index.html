@@ -498,6 +498,7 @@
             <div class="meta-pill"><span id="roomDisplay">Room: Not Connected</span></div>
             <div class="meta-pill">NTP Offset: <span id="clockOffsetDisplay">--</span></div>
             <div class="meta-pill">RTT: <span id="rttDisplay">--</span></div>
+            <button id="end-room" hidden>End room</button>
             <button disabled id="leaveRoomBtn">Leave room</button>
             <button disabled id="copyRoomBtn" class="btn-secondary" style="padding: 4px 10px; font-size: 0.75rem;">📋 Share Room</button>
 
@@ -519,10 +520,11 @@
     <!-- Main Workspace -->
     <div class="main-container">
         <div class="video-section">
+            <label>Upload cap <select id="uploadLimit"><option value="0">Automatic</option><option value="128">128 KiB/s</option><option value="512">512 KiB/s</option><option value="2048">2 MiB/s</option></select></label>
             
             <!-- Video Player Display -->
             <div class="video-container">
-                <video id="localVideo" controls playsinline></video>
+                <video id="localVideo" controls controlslist="noplaybackrate" playsinline></video>
                 <div id="videoLoader">
                     <div class="loader-spinner"></div>
                     <div style="font-size: 1.1rem; font-weight: bold; color: var(--cyan-accent);">P2P Swarm Engine</div>
@@ -537,7 +539,7 @@
             <div id="hostControls" class="controls-card hidden">
                 <div style="display: flex; align-items: center; gap: 12px;">
                     <label class="file-upload-label">
-                        📁 Select MP4 or BIN (up to 1 GiB)
+                        📁 Select MP4 or BIN (up to 2 GiB)
                         <input type="file" id="videoFilePicker" accept="video/mp4,.bin">
                     </label>
                     <button id="hostPlayback" type="button" disabled>▶ Play</button>

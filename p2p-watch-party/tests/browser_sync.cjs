@@ -1,6 +1,6 @@
 ﻿const assert = require('node:assert/strict');
 const {tab,tabs,errors,waitFor,delay} = require('./browser_rooms.cjs');
-const [origin,hostDebug,guestDebug]=process.argv.slice(2);
+const [origin,,guestDebug]=process.argv.slice(2);
 const fixture=require('node:path').join(process.env.MP4_FIXTURES || require('node:os').tmpdir(),'watch-48.mp4');
 const sample = `({at:performance.timeOrigin+performance.now(),position:localVideo.currentTime,
     rate:localVideo.playbackRate,ready:localVideo.readyState,paused:localVideo.paused,

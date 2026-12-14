@@ -2,7 +2,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const {tab,tabs,waitFor,delay,errors} = require('./browser_rooms.cjs');
-const [origin,hostDebug,guestDebug] = process.argv.slice(2);
+const [origin,,guestDebug] = process.argv.slice(2);
 const fixture = seconds => path.join(process.env.MP4_FIXTURES || require('node:os').tmpdir(), 'watch-'+seconds+'.mp4');
 const state = '({frames:window.framesShown,time:localVideo.currentTime,src:localVideo.currentSrc,owned:window.store?.size,progress:swarmStatsText.textContent,blocked:window.blocked?.length,error:localVideo.error?.message})';
 async function select(host,filename) {

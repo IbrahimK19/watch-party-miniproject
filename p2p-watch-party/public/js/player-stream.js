@@ -17,11 +17,28 @@ export function playerStream(store, schedule) {
             const port = event.ports[0];
             if (message?.type !== 'STREAM_READ' || !port) return;
             const {index} = message;
+            let done = false, reading = false;
             function finish(value) {
+                if (done) return;
+                done = true;
                 clearTimeout(pending.get(port)?.timer);
                 pending.delete(port);
                 if (value !== undefined) port.postMessage(value);
                 port.close();
+            }
+            async function read() {
+                if (done || reading) return;
+                reading = true;
+                try {
+                    const bytes = await store.read(index);
+                    finish(message.session === session ? bytes ?? null : {stale:true});
+                } catch (error) {
+                    if (!done) {
+                        console.warn('Verified piece read failed',error);
+                        finish(null);
+                        schedule();
+                    }
+                }
             }
             if (!meta || message.session !== session || message.mediaId !== meta.mediaId)
                 return finish({stale:true});
@@ -31,11 +48,11 @@ export function playerStream(store, schedule) {
                 cursor = index;
                 if (!store.hasPayload(index) || index % 8 === 0) schedule();
             }
-            if (store.hasPayload(index)) return finish(store.get(index));
             if (pending.size >= 64) return finish(null);
             port.onmessage = () => finish();
-            pending.set(port, {index,finish,timer:setTimeout(() => finish(null),16000)});
-            schedule();
+            pending.set(port, {index,finish,read,timer:setTimeout(() => finish(null),16000)});
+            if (store.hasPayload(index)) read();
+            else schedule();
         });
     }
 
@@ -74,10 +91,11 @@ export function playerStream(store, schedule) {
     return {
         attach, clear,
         cursor:() => cursor,
-        wanted:() => [...new Set([...pending.values()].map(item => item.index))].reverse(),
+        wanted:() => [...new Set([...pending.values()].map(item => item.index)
+            .filter(index => !store.hasPayload(index)))].reverse(),
         available(index) {
             for (const waiter of pending.values())
-                if (waiter.index === index) waiter.finish(store.get(index));
+                if (waiter.index === index) waiter.read();
         }
     };
 }

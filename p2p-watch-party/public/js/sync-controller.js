@@ -1,5 +1,14 @@
 ﻿// All timestamps are milliseconds on the estimated server clock. Positions are seconds.
+/**
+ * @typedef {{roomId:string,hostId:string|null,hostEpoch:number,mediaId:string}} Authority
+ * @typedef {{type:string,roomId:string,hostEpoch:number,mediaId:string,version:number,
+ * sequence:number,revision:number,action:string,position:number,sentAt:number,rate:number,state:string}} Timeline
+ * @typedef {{now:number,position:number,duration:number,paused:boolean,seeking:boolean,
+ * buffering:boolean,activation:boolean,targetReady:boolean,bufferAhead?:number}} PlayerSample
+ */
+/** @param {number} value @param {number} min @param {number} max */
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+/** @param {number[]} values */
 const median = values => {
     const sorted = [...values].sort((a,b) => a-b);
     const mid = Math.floor(sorted.length/2);
@@ -7,25 +16,31 @@ const median = values => {
 };
 
 export class RoomClock {
-    constructor() {
-        this.reset();
-    }
+    /** @type {Set<number>} */
+    pending = new Set();
+    /** @type {{rtt:number,offset:number}[]} */
+    samples = [];
+    offset = 0;
+    rtt = 0;
+    last = -Infinity;
 
     reset() {
-        this.pending = new Set();
-        this.samples = [];
+        this.pending.clear();
+        this.samples.length=0;
         this.offset = 0;
         this.rtt = 0;
         this.last = -Infinity;
     }
 
+    /** @param {number} now */
     ping(now) {
         if (now - this.last > 45000 && this.samples.length) this.reset();
         this.pending.add(now);
-        if (this.pending.size > 8) this.pending.delete(this.pending.values().next().value);
+        if (this.pending.size > 8) this.pending.delete([...this.pending][0]);
         return {type:'NTP_PING', t1:now};
     }
 
+    /** @param {{t1:number,t2:number,t3:number}} stamp @param {number} t4 */
     pong({t1,t2,t3}, t4) {
         if (!this.pending.delete(t1) || t1 <= this.last ||
             ![t1,t2,t3,t4].every(Number.isFinite) || t4 < t1 || t3 < t2 || t4-t1 > 3000) return false;
@@ -44,12 +59,22 @@ export class RoomClock {
     }
 }
 
+/** @param {Timeline} frame @param {number} now */
 export function projectedPosition(frame, now, duration = Infinity) {
     const elapsed = frame.state === 'playing' ? clamp(now-frame.sentAt,0,2000)/1000 : 0;
     return Math.min(duration, frame.position + elapsed * frame.rate);
 }
 
 export class SyncController {
+    /** @type {Timeline|null} */
+    frame = null;
+    /** @type {string|null} */
+    pending = null;
+    /** @type {number[]} */
+    errors = [];
+    lastSeek = -Infinity;
+    locked = false;
+
     constructor({deadbandThresholdS=0.03, hardSeekThresholdS=1, maxRateDeviation=0.08}={}) {
         this.deadband = deadbandThresholdS;
         this.threshold = hardSeekThresholdS;
@@ -57,6 +82,7 @@ export class SyncController {
         this.reset();
     }
 
+    /** @param {Authority} [context] */
     reset(context) {
         this.context = context;
         this.frame = null;
@@ -66,10 +92,11 @@ export class SyncController {
     }
 
     resetFilter() {
-        this.errors = [];
+        this.errors.length = 0;
         this.locked = false;
     }
 
+    /** @param {Timeline} msg @param {string} sender @param {number} now @param {boolean} reliable */
     accept(msg, sender, now, reliable) {
         const c = this.context;
         if (!c?.hostId || !c.roomId || !Number.isSafeInteger(c.hostEpoch) || c.hostEpoch < 1 || !c.mediaId || sender !== c.hostId || !msg ||
@@ -80,7 +107,7 @@ export class SyncController {
             !Number.isFinite(msg.sentAt) || !Number.isFinite(now) ||
             now-msg.sentAt > 2000 || msg.sentAt-now > 250 ||
             !Number.isFinite(msg.position) || msg.position < 0 ||
-            !Number.isFinite(msg.rate) || msg.rate <= 0 || msg.rate > 16 ||
+            msg.rate !== 1 ||
             !['playing','paused'].includes(msg.state)) return false;
         if (reliable) {
             if (msg.type !== 'PLAY_CONTROL' || !['play','pause','seek','snapshot'].includes(msg.action) ||
@@ -97,6 +124,7 @@ export class SyncController {
         return true;
     }
 
+    /** @param {number} skew */
     evaluate(skew, gain = this.limit/this.threshold) {
         const abs = Math.abs(skew);
         if (abs < this.deadband) return {zone:'sync',playbackRate:1,status:'In sync'};
@@ -106,13 +134,16 @@ export class SyncController {
             playbackRate:1-Math.sign(skew)*adjustment, status:skew<0?'Catching up':'Slowing down'};
     }
 
-    step({now, position, duration, paused, seeking, buffering, activation, targetReady}) {
+    /** @param {PlayerSample} sample */
+    step({now, position, duration, paused, seeking, buffering, activation, targetReady, bufferAhead = Infinity}) {
         const frame = this.frame;
+        /** @param {string} status */
         const idle = status => ({status,playbackRate:1});
         if (!frame || now-frame.sentAt>2000 || frame.sentAt-now>250) return idle('Waiting for host');
         const target = projectedPosition(frame,now,duration);
         const skew = position-target;
         const stopped = frame.state === 'paused';
+        /** @param {string} status */
         const hold = status => ({...idle(status),pause:stopped && !paused});
         if (seeking || buffering || activation || !Number.isFinite(duration) || !Number.isFinite(position)) {
             this.resetFilter();
@@ -125,7 +156,7 @@ export class SyncController {
         if (action && (atEnd || Math.abs(skew) >= this.deadband) &&
             (action === 'seek' || action === 'snapshot' || stopped)) {
             this.lastSeek = now;
-            return {...hold('Aligning'), seek:target, corrective:false};
+            return {...hold('Aligning'), seek:target, reason:action, corrective:false};
         }
         if (stopped) return hold('Paused');
         if (paused) return {...idle('Starting'),play:true};
@@ -135,7 +166,7 @@ export class SyncController {
         if (Math.abs(skew)<this.deadband || Math.abs(filtered)<this.deadband ||
             Math.sign(filtered)!==Math.sign(skew) || (this.locked && Math.abs(filtered)<this.deadband+0.01)) {
             this.locked = true;
-            this.errors = [];
+            this.errors.length = 0;
             return {...idle('In sync'),skew};
         }
         this.locked = false;
@@ -143,8 +174,10 @@ export class SyncController {
             this.errors.length>=2 && targetReady && now-this.lastSeek>=3000) {
             this.lastSeek = now;
             this.resetFilter();
-            return {...idle('Resynchronizing'),seek:target,corrective:true,skew};
+            return {...idle('Resynchronizing'),seek:target,reason:'drift',corrective:true,skew};
         }
+        if (filtered < 0 && bufferAhead < 0.75)
+            return {...idle('Protecting buffer'),skew};
         // Gain of 0.35/s gives useful convergence at small errors; saturate at +/-8%.
         return {skew,...this.evaluate(filtered,0.35)};
     }

@@ -72,3 +72,24 @@ test('bulk queue enforces byte and item caps, drains in order and cancels on clo
     assert.equal(queue.items.length,0);
     assert.equal(queue.send('closed'),false);
 });
+
+test('16 KiB blocks remain aligned even on a smaller SCTP link, including final tail',async()=>{
+    const {frames,HEADER,MAX_SIZE,validMetadata,prepareFile}=await transfer;
+    const {meta}=await prepareFile(new File(['x'],'sample.bin'));
+    assert.ok(validMetadata({...meta,size:2**31,totalChunks:32768}));
+    assert.ok(MAX_SIZE>=2**31);
+    const message={...meta,requestId:1,index:0};
+    for(const limit of [16384,16432,65536]) {
+        for(const size of [1,16384,16385,65536]) {
+            const parts=frames(message,new ArrayBuffer(size),limit);
+            let offset=0;
+            for (const part of parts) {
+                assert.equal(new DataView(part).getUint32(44),offset);
+                const length=part.byteLength-HEADER;
+                assert.equal(length,Math.min(16384-offset%16384,size-offset,limit-HEADER));
+                offset+=length;
+            }
+            assert.equal(offset,size);
+        }
+    }
+});

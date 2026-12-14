@@ -19,13 +19,17 @@ async function chrome() {
     browsers.push(browser);
     const file = path.join(dir,'DevToolsActivePort');
     for (let i=0;i<150;i++) {
-        if (fs.existsSync(file)) {
+        try {
             const port = fs.readFileSync(file,'utf8').split(/\s/)[0];
+            if (!/^\d+$/.test(port)) { await delay(100); continue; }
             const url = 'http://127.0.0.1:' + port;
             const version = await (await fetch(url+'/json/version')).json();
             console.log(version.Browser, url);
             browser.ws = version.webSocketDebuggerUrl;
             return url;
+        } catch (err) {
+            // Chrome may still hold the port file open during concurrent startup.
+            if (!['ENOENT','EBUSY','EACCES','ECONNREFUSED'].includes(err.cause?.code ?? err.code)) throw err;
         }
         await delay(100);
     }
@@ -36,12 +40,12 @@ async function main() {
     await once(server,'listening');
     const target = process.argv.includes('--progressive') && process.env.PLAYBACK_ORIGIN;
     const args = [target || 'http://127.0.0.1:'+server.address().port, await chrome(), await chrome()];
-    const suite=['soak','startup','progressive','sync','large','eight','swarm'].find(s=>process.argv.includes('--'+s));
+    const suite=['media_cache','network','exhibition','scale','soak','startup','progressive','sync','large','eight','swarm'].find(s=>process.argv.includes('--'+s));
     if (suite==='swarm') args.push(await chrome(),await chrome());
     const tests=suite ? ['browser_'+suite+'.cjs'] : ['browser_binary.cjs','browser_rooms.cjs'];
     for (const test of tests) {
         const child = spawn(process.execPath,[path.join(__dirname,test),...args],
-            {stdio:'inherit',windowsHide:true,timeout:suite==='soak'?2100000:420000});
+            {stdio:'inherit',windowsHide:true,timeout:suite==='soak'?2100000:suite==='scale'?1500000:420000});
         const [code] = await once(child,'exit');
         if (code !== 0) process.exitCode = 1;
         if (suite==='sync' && code===0) {
