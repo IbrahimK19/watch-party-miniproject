@@ -3,71 +3,70 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0b0d12">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ff3b30' d='M16 3L2 28h28z'/%3E%3Cpath fill='%230b0d12' d='M14.5 12h3v8h-3zm0 10h3v3h-3z'/%3E%3C/svg%3E">
-<title>Emergency Broadcast · Watch Party</title>
+<meta name="theme-color" content="#0f1218">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%233b82f6' d='M6 4v24l22-12z'/%3E%3C/svg%3E">
+<title>StreamSync · Watch Party</title>
 <link rel="stylesheet" href="/night.css">
 </head>
 <body>
 <section id="roomSetupModal" aria-labelledby="startTitle">
     <div class="entry">
         <div class="poster">
-            <div class="brand"><i></i>EMERGENCY BROADCAST</div>
-            <div><p class="eyebrow">DECENTRALIZED CIVIL ALERT NETWORK</p><h1 id="startTitle">Emergency<br>Broadcast.</h1>
-            <p>Initiate a resilient P2P broadcast channel, select an alert video feed from your device, and relay it across connected receivers.</p></div>
+            <div class="brand"><i></i>StreamSync</div>
+            <div><p class="eyebrow">PEER-TO-PEER VIDEO BROADCAST</p><h1 id="startTitle">Synchronized video,<br>from any device.</h1>
+            <p>Create a private channel, share a video from your device, and stream it in sync — for lectures, briefings, broadcasts, or watching together.</p></div>
         </div>
         <div class="form">
-            <h2 id="setupHeading">Configure broadcast channel</h2>
-            <label for="displayNameInput">Operator / Receiver callsign</label>
-            <input id="displayNameInput" autocomplete="nickname" maxlength="80" placeholder="Enter callsign or station ID">
-            <label for="roomIdInput">Channel ID or dispatch link</label>
-            <input id="roomIdInput" autocapitalize="none" spellcheck="false" maxlength="1024" placeholder="Leave blank for auto-assigned channel">
-            <div class="actions"><button id="hostBtn" disabled>Start broadcast</button>
-                <button id="guestBtn" class="secondary" disabled>Tune in</button></div>
-            <p role="status" id="roomError">Connecting to the dispatch server…</p>
-            <p class="privacy">Connecting shares your network address and verified broadcast segments with channel receivers. Receivers temporarily cache the feed in their browser. Only transmit authorized emergency media.</p>
+            <h2 id="setupHeading">Create or join a channel</h2>
+            <label for="displayNameInput">Display name</label>
+            <input id="displayNameInput" autocomplete="nickname" maxlength="80" placeholder="Enter your name">
+            <label for="roomIdInput">Channel ID or invite link</label>
+            <input id="roomIdInput" autocapitalize="none" spellcheck="false" maxlength="1024" placeholder="Leave blank for a random channel">
+            <div class="actions"><button id="hostBtn" disabled>Host channel</button>
+                <button id="guestBtn" class="secondary" disabled>Join channel</button></div>
+            <p role="status" id="roomError">Connecting to the signaling server…</p>
+            <p class="privacy">Joining shares your network address and verified video pieces with channel participants. Viewers temporarily cache the video in their browser. Only share media you have permission to distribute.</p>
         </div>
     </div>
 </section>
 <div id="roomShell">
-<div class="alertBanner" role="banner"><span>EMERGENCY BROADCAST SYSTEM · P2P MESH RELAY</span><span>STATUS: ACTIVE CHANNEL</span></div>
 <header>
-    <div class="brand"><i></i>EMERGENCY BROADCAST</div><span id="roomDisplay">Connecting…</span>
-    <nav><button id="copyRoomBtn" disabled>Share dispatch</button><button class="secondary" disabled id="leaveRoomBtn">Disconnect</button>
-    <button class="quiet danger" id="end-room" hidden>End broadcast</button></nav>
+    <div class="brand"><i></i>StreamSync</div><span id="roomDisplay">Connecting…</span>
+    <nav><button id="copyRoomBtn" disabled>Share invite</button><button class="secondary" disabled id="leaveRoomBtn">Leave</button>
+    <button class="quiet danger" id="end-room" hidden>End channel</button></nav>
 </header>
 <main>
 <section class="screen">
     <div id="dropArea">
-        <video id="localVideo" playsinline controls controlslist="noplaybackrate" aria-label="Emergency broadcast feed"></video>
-        <div id="videoLoader"><span class="spinner"></span><span id="loaderText">Awaiting emergency broadcast feed from broadcaster</span></div>
+        <video id="localVideo" playsinline controls controlslist="noplaybackrate" aria-label="Shared video"></video>
+        <div id="videoLoader"><span class="spinner"></span><span id="loaderText">Waiting for the host to select a video</span></div>
     </div>
     <div class="playStatus">
-        <span id="playerStatus" role="status">Standby — awaiting feed</span>
+        <span id="playerStatus" role="status">Waiting for media</span>
         <span id="syncSummary"></span>
-        <button id="enablePlayback" class="hidden">Enable synchronized broadcast</button>
-        <button id="retryPlayback" class="hidden">Retry feed</button>
+        <button id="enablePlayback" class="hidden">Enable synchronized playback</button>
+        <button id="retryPlayback" class="hidden">Retry playback</button>
         <button id="localPlayback" hidden>Continue on this device</button>
     </div>
     <div id="hostControls" class="hidden">
-        <label class="picker">Select broadcast feed<input type="file" id="videoFilePicker" accept="video/mp4,.bin"></label>
+        <label class="picker">Choose video<input type="file" id="videoFilePicker" accept="video/mp4,.bin"></label>
         <button id="hostPlayback" class="secondary" disabled>Play</button>
-        <span id="fileInfoText">Drop an alert MP4 feed here · up to 2 GiB</span>
+        <span id="fileInfoText">Drop an MP4 video here · up to 2 GiB</span>
     </div>
-    <div class="info"><span id="transferSummary">No broadcast feed selected</span><label>Relay upload limit
+    <div class="info"><span id="transferSummary">No video selected</span><label>Upload limit
         <select id="uploadLimit"><option value="0">Automatic</option><option value="128">128 KiB/s</option><option value="512">512 KiB/s</option><option value="2048">2 MiB/s</option></select></label></div>
     <details id="diagnostics">
-        <summary>Mesh &amp; telemetry diagnostics</summary>
+        <summary>Live diagnostics</summary>
         <div class="grid">
             <div>Drift<strong id="telemetrySkew">—</strong></div><div>Playback rate<strong id="telemetryRate">1.00x</strong></div>
             <div>Controller<strong id="telemetryState">Waiting</strong></div><div>Corrections by seek<strong id="telemetrySeeks">0</strong></div>
             <div>Clock offset<strong id="clockOffsetDisplay">—</strong></div><div>Clock exchange RTT<strong id="rttDisplay">—</strong></div>
             <div>WebSocket ping RTT<strong id="socketRTT">—</strong></div><div>Compaction window<strong id="windowMs">—</strong></div>
         </div>
-        <p id="swarmStatsText">Awaiting broadcast feed</p><canvas id="chunkCanvas" width="900" height="18" aria-label="Sampled piece ownership"></canvas>
-        <p><b class="mint">Verified local</b> · <b class="sky">Available from mesh peers</b> · Gray indicates missing segments</p>
+        <p id="swarmStatsText">Waiting for media</p><canvas id="chunkCanvas" width="900" height="18" aria-label="Sampled piece ownership"></canvas>
+        <p><b class="mint">Local</b> · <b class="sky">Available from peers</b> · Gray indicates missing pieces</p>
         <p id="cacheStats"></p><p id="journalStats"></p><p id="reasonStats"></p>
-        <h3>Mesh peer links</h3>
+        <h3>Connections from this device</h3>
         <div class="tableWrap"><table><thead><tr><th>Peer</th><th>Path</th><th>Pieces</th><th>Sent / received</th><th>Pieces sent</th><th>Sync</th><th>Transfer</th><th>Up / down</th><th>ICE RTT</th><th>Response jitter</th></tr></thead>
         <tbody id="peerTableBody"></tbody></table></div>
         <div class="actions"><button id="injectDriftBtn" class="secondary" disabled>Test +450 ms drift</button>
@@ -75,16 +74,16 @@
     </details>
 </section>
 <aside>
-    <section class="people"><h2>Receivers <span id="peopleCount"></span></h2><ul id="roster"></ul></section>
-    <section class="chat"><h2>Dispatch log</h2>
-    <div id="chatMessages" role="log" aria-label="Dispatch messages"><p class="hint">Dispatch notices are visible to all receivers on this channel.</p></div>
-    <div class="composer"><input id="chatInput" autocomplete="off" maxlength="2000" aria-label="Dispatch message" placeholder="Send dispatch notice…"><button id="sendChatBtn">Send</button></div></section>
+    <section class="people"><h2>Participants <span id="peopleCount"></span></h2><ul id="roster"></ul></section>
+    <section class="chat"><h2>Channel chat</h2>
+    <div id="chatMessages" role="log" aria-label="Messages"><p class="hint">Messages are visible to everyone in this channel.</p></div>
+    <div class="composer"><input id="chatInput" autocomplete="off" maxlength="2000" aria-label="Message" placeholder="Write a message…"><button id="sendChatBtn">Send</button></div></section>
 </aside>
 </main>
 </div>
 <dialog id="shareDialog" aria-labelledby="inviteLabel">
-    <h2 id="inviteLabel">Share dispatch link</h2>
-    <p>Anyone with this dispatch link can tune into the broadcast while active. Share over authorized channels.</p>
+    <h2 id="inviteLabel">Share invite link</h2>
+    <p>Anyone with this link can join while the channel is active. Share it privately.</p>
     <input id="inviteLink" aria-label="Invitation link" readonly>
     <p id="inviteStatus" role="status"></p>
     <div class="actions"><button id="copyInviteBtn" disabled>Copy link</button>
