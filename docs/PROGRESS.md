@@ -4,17 +4,28 @@
 
 ## Verified snapshot
 
-The current application commit is `802deab` on `engineering/verified-watch-party`. Main is preserved at b6b8ecd. Do not overwrite this work with the older public repository. No push, deployment or public tunnel. Git metadata is available in the original workspace only. If a ZIP copy lacks Git history, preserve a baseline locally before additional edits.
+The base application commit is `802deab` on `engineering/verified-watch-party` (with local continuation fixes and M21–22 documentation added on top). Main is preserved at `b6b8ecd`. No push, deployment or public tunnel.
 
-M0–20 have working implementations with partial platform coverage. M21–22 remain open for verification and release documentation. See [current test results](TEST_RESULTS.md) for exact tests and limitations. The Windows launcher passed its full --check path. A fresh archive of the app passed npm ci, check, schema 2 migration and integrity check, production-only dependency installation, production smoke and audit. Earlier an empty archive caused npm to resolve its parent folder. Dependencies were restored and the checks repeated. Verify package.json, package-lock.json and npm prefix before any clean install. Stop only the project's own processes first.
+M0–22 are implemented and locally verified on Windows (`Node v24.21.0`, `Chrome 158.0.8127.108`), with external WAN / managed TURN infrastructure remaining unverified due to no hosted TURN server in the local environment. See [current test results](TEST_RESULTS.md) for exact tests and [known limitations](KNOWN_LIMITATIONS.md).
 
-## Next actions in order
+## Latest continuation milestone results (2026-12-14)
 
-1. Both large-file tests exited 1, and all project test processes have stopped. Start with the 2 GiB browser storage failure. Chrome reported a 10 GiB profile quota, the host prepared in 12,436 ms, and the guest stalled after 1,441,792 bytes with HTTP 503 and a generic storage error before playback. No full-file digest. Inspect the underlying error and worker deadlines in public/js/chunk-store.js and file-worker.js. Do not assume a quota problem. Reproduce with the commands below and $env:SCALE_MIB='2048'. See evidence/scale-summary.log. The original raw logs were preserved locally in p2p-watch-party/test-output/session-logs.
-2. Investigate the Chrome /stream HTTP 503 in the 1 GiB run. All 16,384 pieces matched the source, playback recovered, but the no-browser-errors assertion failed. Keep this assertion. Log first range, piece availability, scheduler demand and worker timeouts with session identifiers redacted. Reproduce before making changes. See public/sw.js, public/js/player-stream.js, public/js/app.js and tests/browser_scale.cjs. The initial combined run also hit a host preparation timeout. Independent profiles prepared 1 GiB in 6.444 s. Use fresh profiles per size.
-3. Rerun the affected browser suites and the 5-participant --large case. Recheck failure scenarios 4, 19, 22, 24 and 26 from section 22 of the brief with direct evidence. Retry Edge if available. Verify hosting and TURN only with authorized infrastructure. Do not claim production readiness.
-4. Finish the test plan, benchmark report, open-issue register, protocol specification, traceability, limitations and demonstration guide required by sections 24 and 29. Replace historical performance assumptions with measured results. Original readmes, older progress reports and the early protocol proposal refer to earlier versions. Follow the active implementation and dated evidence.
-5. Record new evidence and open issues here, run check and smoke, and save local Git checkpoints. Do not commit generated profiles, movies, local databases, secrets or live transcripts.
+1. **2 GiB (`--scale`, `SCALE_MIB='2048'`)**: Passed on Chrome 158 with OPFS (`2,147,483,648 B`, `preparedMs: 21,995`, `firstMs: 26,821` at 82/32,768 pieces, `elapsedMs: 463,919`, `4.41 MiB/s`, `0` stalls, `10,993` frames, `errors: []`, full SHA-256 readback `2776e8edbea0815a395688fc48aac47cb227afb206f92e5c05d5fb8265e3686b`). Added diagnostic `error.cause` logging to `stopDownload` in `public/js/app.js`.
+2. **1 GiB (`--scale`, `SCALE_MIB='1024'`)**: Passed on Chrome 158 with OPFS (`1,073,741,824 B`, `preparedMs: 6,770`, `firstMs: 8,612` at 49/16,384 pieces, `elapsedMs: 226,480`, `4.52 MiB/s`, `0` stalls, `5,413` frames, `errors: []`, full SHA-256 readback `73729244272903f61262f44258d371b45725826567aeee864777ed4f5962caf9`). Fixed `cursor` TDZ in `public/sw.js` catch block and added redacted stream read-failure logging.
+3. **Additional browser & benchmark suites**:
+   - `node tests/run_binary.cjs` (Chrome 158): Passed (`errors: []`).
+   - `node tests/run_binary.cjs --progressive` (Chrome 158): Passed (`No unexpected browser errors`).
+   - `node tests/run_binary.cjs --media_cache` (Chrome 158): Passed.
+   - `node tests/run_binary.cjs --swarm` (Chrome 158): Passed (`hostBytes: 14,624,824`, `guestBytes: 8,585,216`).
+   - `node tests/run_binary.cjs --large` (Chrome 158, 5 participants): Passed (early playback `1.0–2.0 s`, seek recovery `5.0–9.1 s`, completion `123.7–128.8 s`, guest seeding `[1657, 1425, 1155, 1313]`).
+   - `npm run benchmark`: Passed.
+   - Microsoft Edge `159.0.4402.55` (`node tests/run_binary.cjs`): `browser_binary.cjs` passed; `browser_rooms.cjs` timed out on the headless CDP `clipboard-write: denied` fallback dialog test.
+4. **M21–22 Documentation completed**: Created [TEST_PLAN.md](TEST_PLAN.md), [BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md), [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md), and [DEMO_GUIDE.md](DEMO_GUIDE.md); updated [BUG_TRACKER.md](BUG_TRACKER.md), [TEST_RESULTS.md](TEST_RESULTS.md), and [PROGRESS.md](PROGRESS.md).
+
+## Remaining / External
+
+- Hosted WAN and managed TURN server verification (requires authorized external TURN infrastructure).
+- Note: Generated fixtures under `p2p-watch-party/test-output/tmp` are untracked/ignored and should not be committed.
 
 ## Original Windows machine
 

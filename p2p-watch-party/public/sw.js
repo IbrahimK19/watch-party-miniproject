@@ -49,7 +49,7 @@ async function stream(event, url) {
         request.signal.removeEventListener('abort', stop);
         stop();
     }
-    let streaming = false;
+    let streaming = false, cursor;
     try {
         const meta = await ask(client, identity, null, abort.signal);
         if (meta?.stale) return failure(410);
@@ -62,7 +62,7 @@ async function stream(event, url) {
             'Content-Length':String(end-start+1)};
         if (status === 206) headers['Content-Range'] = 'bytes '+start+'-'+end+'/'+meta.size;
         if (request.method === 'HEAD') return new Response(null,{status,headers});
-        let cursor = start;
+        cursor = start;
         async function read() {
             const index = Math.floor(cursor / CHUNK_SIZE);
             // Chrome may not forward aborts before response headers. Bound that wait
@@ -101,7 +101,8 @@ async function stream(event, url) {
         });
         streaming = true;
         return new Response(body, {status,headers});
-    } catch {
+    } catch (error) {
+        console.warn('Stream read failed', {range: request.headers.get('Range'), cursor, index: typeof cursor === 'number' ? Math.floor(cursor / CHUNK_SIZE) : null, reason: error?.message});
         return failure(503, {'Retry-After':'1'});
     } finally {
         if (!streaming) cleanup();

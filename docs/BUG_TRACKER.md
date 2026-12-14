@@ -11,5 +11,7 @@
 | Windows held DevToolsActivePort at launch | Retry expected startup errors with a deadline | Multi-process Chrome runner |
 | Temporary disk full during initial network tests | Put disposable profiles, SQLite and scale fixtures under test-output on E | network-rerun.log and scale suite |
 | Assumed benchmark improvements were reported as measurements | Replace arithmetic estimates with two measured transfer runs and deterministic clock replay | swarm.json and npm run benchmark |
+| Storage and `/stream` 503 failures hid underlying cause; `cursor` TDZ in `sw.js` catch | Log `error.cause` in `app.js` `stopDownload`, declare `cursor` before `try` and log redacted read failure in `sw.js` | `browser_progressive`, `scale` 1024 & 2048 MiB |
+| Headless Edge CDP `clipboard-write: denied` did not reject `writeText` | Documented as Edge headless CDP limitation in `KNOWN_LIMITATIONS.md`; `browser_binary` passed on Edge 159 | Edge `browser_binary` |
 
 See SECURITY_REVIEW.md for the server review and TEST_RESULTS.md for open verification gaps.

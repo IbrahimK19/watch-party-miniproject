@@ -745,6 +745,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
     const pendingPieces = new Set();
     let announceTimer;
     function stopDownload(error) {
+        console.warn('Storage failure', error.name, error.cause?.name, error.cause?.message);
         storageFailure = error.message || 'Unable to store video. Free disk space and rejoin.';
         clearTimeout(startupTimer);
         for (const peer of swarmPeers.values()) peer.inflight.clear();
