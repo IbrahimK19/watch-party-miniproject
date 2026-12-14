@@ -1,5 +1,5 @@
 ﻿const CRITICAL_TYPES = new Set(['JOINED_ROOM','ROOM_PEERS','HOST_CHANGED','PEER_LEFT',
-    'PLAY_CONTROL','ROOM_CHAT','CHUNK_INTEGRITY','MEDIA_ACTIVE']);
+    'PLAY_CONTROL','ROOM_CHAT','CHUNK_INTEGRITY','MEDIA_ACTIVE','END_ROOM','ROOM_ENDED']);
 const keyOf = d=>JSON.stringify([d.generation??d.roomId,d.mediaId,d.peerId,d.type]);
 function compactStateUpdates(updates) {
     const output=[], latest=new Map();
@@ -19,18 +19,19 @@ class Compactor {
         this.pending=new Map();
         this.publish=publish;
         this.enabled=enabled;
+        this.stamp=0;
     }
-    offer(d,rtt,now=Date.now()) {
+    offer(d,rtt,now=Date.now(),window=windowMs(rtt)) {
         if (d.type!=='PEER_PROGRESS') throw Error('Not replaceable');
         const key=keyOf(d), prev=this.pending.get(key);
         if (prev && prev.sequence>=d.sequence) return;
         const firstAt=prev?.firstAt??now;
-        this.pending.set(key,{...d,firstAt,lastAt:now,due:firstAt+windowMs(rtt)});
+        this.pending.set(key,{...d,firstAt,lastAt:now,due:firstAt+window,stamp:++this.stamp});
         if (!this.enabled) this.flush(Infinity);
         else this.flush(now);
     }
-    adapt(peerId,rtt,now=Date.now()) {
-        for (const d of this.pending.values()) if (d.peerId===peerId) d.due=d.firstAt+windowMs(rtt);
+    adapt(peerId,rtt,now=Date.now(),window=windowMs(rtt)) {
+        for (const d of this.pending.values()) if (d.peerId===peerId) d.due=d.firstAt+window;
         this.flush(now);
     }
     flush(now=Date.now(),generation) {

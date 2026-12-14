@@ -5,18 +5,37 @@ const path = require('path');
 const { RoomManager } = require('./room-manager');
 const { createSignalingHandler } = require('./signaling');
 const { Repository } = require('./database');
+const { iceProvider, originPolicy } = require('./transport');
 
 const app = express();
 const server = http.createServer(app);
-const wss = new WebSocket.Server({ server, maxPayload: 65536 });
+const allowed = originPolicy(process.env);
+const iceServers = iceProvider(process.env);
+const wss = new WebSocket.Server({
+    server, maxPayload: 65536,
+    verifyClient(info, done) {
+        if (!allowed(info)) return done(false, 403, 'Origin not allowed');
+        if (wss.clients.size >= 256) return done(false, 503, 'Connection limit');
+        done(true);
+    }
+});
 const database = new Repository(process.env.WATCH_DB || path.join(__dirname,'../data/rooms.sqlite'));
-const roomManager = new RoomManager(database,process.env.WATCH_COMPACTION!=='off');
+const roomManager = new RoomManager(database,process.env.WATCH_COMPACTION!=='off',iceServers);
 const flush = setInterval(()=>{
     try { roomManager.compactor.flush(); }
     catch (err) { console.error('Progress write failed',err); }
 },20);
 flush.unref();
 
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+    res.set({
+        'Referrer-Policy': 'no-referrer',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'self'; connect-src 'self' ws: wss:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+    });
+    next();
+});
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 wss.on('connection', createSignalingHandler(roomManager));
@@ -44,26 +63,18 @@ wss.on('close', () => {
     clearInterval(flush);
     clearInterval(maintenance);
     for (const room of roomManager.rooms.values()) for (const r of room.resumes.values()) clearTimeout(r.timer);
-    roomManager.compactor.flush(Infinity);
-    database.close();
+    try { roomManager.compactor.flush(Infinity); }
+    catch (err) { console.error('Final progress write failed', err); }
+    finally { database.close(); }
 });
 
 app.get('/api/status', (req, res) => {
-    const roomSummaries = [];
-    for (const [roomId, room] of roomManager.rooms.entries()) {
-        roomSummaries.push({
-            roomId,
-            hostId: room.hostId,
-            peerCount: room.peers.size,
-            uptimeSec: Math.floor((Date.now() - room.createdAt) / 1000)
-        });
-    }
+    res.set('Cache-Control', 'no-store');
     res.json({
         status: 'online',
         totalRooms: roomManager.rooms.size,
         totalConnections: wss.clients.size,
-        serverTime: Date.now(),
-        rooms: roomSummaries
+        serverTime: Date.now()
     });
 });
 

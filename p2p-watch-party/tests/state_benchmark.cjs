@@ -9,8 +9,20 @@ const tmp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'watch-bench-'));
 process.env.WATCH_DB=path.join(tmp,'state.sqlite');
 const {server,wss,database,roomManager}=require('../server/index');
 const peers=[];
+const pongDelayMs=process.argv.includes('--degraded')?350:0;
 async function connect() {
-    const socket=new WS('ws://127.0.0.1:'+server.address().port);
+    const socket=new WS('ws://127.0.0.1:'+server.address().port,{autoPong:false});
+    // Delay only the protocol pong. Chat, state deltas and media are untouched.
+    const initialProbe=Promise.withResolvers();
+    socket.on('ping',nonce=>{
+        const respond=()=>{
+            if(socket.readyState!==WS.OPEN)return;
+            socket.pong(nonce);
+            initialProbe.resolve();
+        };
+        if(pongDelayMs) setTimeout(respond,pongDelayMs);
+        else respond();
+    });
     peers.push(socket);
     const messages=[];
     socket.on('message',raw=>messages.push({data:JSON.parse(raw),at:performance.now(),bytes:raw.length}));
@@ -24,6 +36,7 @@ async function connect() {
     }
     const send=d=>socket.send(JSON.stringify(d));
     const {clientId}=await take('WELCOME');
+    await initialProbe.promise;
     return {socket,clientId,messages,take,send};
 }
 async function run(enabled) {
@@ -39,6 +52,8 @@ async function run(enabled) {
     await a.take('COMMITTED');
     const ws=roomManager.rooms.get(roomId).peers.get(a.clientId).ws;
     assert.ok(Number.isFinite(ws.rtt));
+    const windowMs=ws.monitor.current().windowMs;
+    if(pongDelayMs)assert.equal(windowMs,3000);
     const writes=database.writes;
     const times=new Map();
     let ingress=0;
@@ -61,7 +76,7 @@ async function run(enabled) {
     assert.equal(output.length,2*rows);
     assert.ok(enabled?rows<60:rows===60);
     const pct=p=>+latency[Math.ceil(p*latency.length)-1].toFixed(3);
-    console.log(JSON.stringify({enabled,rttMs:+ws.rtt.toFixed(3),inputs:60,ingress,
+    console.log(JSON.stringify({enabled,pongDelayMs,windowMs,rttMs:+ws.rtt.toFixed(3),inputs:60,ingress,
         outputs:output.length,egress:bytes,totalMessages:60+output.length,totalBytes:ingress+bytes,
         writes:rows,p50Ms:pct(.5),p95Ms:pct(.95)}));
     for(const p of [b,a]){p.send({type:'LEAVE_ROOM'});await p.take('LEFT_ROOM');p.socket.close()}

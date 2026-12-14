@@ -1,5 +1,6 @@
 ﻿const { randomUUID, randomBytes } = require('node:crypto');
 const { createClockPong } = require('./clock-sync');
+const { send: sendFrame, PingMonitor } = require('./transport');
 
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const keys = (obj, allowed) => Object.keys(obj).every(key => allowed.includes(key));
@@ -9,7 +10,7 @@ const roomName = value => string(value, 80) && /^[\w-]{1,64}$/.test(value.trim()
 const fields = {
     CREATE_ROOM: ['roomId', 'displayName', 'role'],
     JOIN_ROOM: ['roomId', 'displayName', 'role', 'inviteToken', 'resumeToken'],
-    LEAVE_ROOM: ['roomId'], GET_INVITE: ['roomId'], MEDIA_ACTIVE: ['roomId','mediaId','digest','hostEpoch','sequence'],
+    LEAVE_ROOM: ['roomId'], END_ROOM: ['roomId'], GET_INVITE: ['roomId'], MEDIA_ACTIVE: ['roomId','mediaId','digest','hostEpoch','sequence'],
     PLAY_CONTROL: ['roomId','mediaId','hostEpoch','sequence','action','position','state','rate'],
     PEER_PROGRESS: ['roomId','mediaId','sequence','chunks','bufferedMs'],
     CHUNK_INTEGRITY: ['roomId','mediaId','index'],
@@ -66,13 +67,13 @@ function validate(data) {
         for (const value of [data.inviteToken, data.resumeToken]) if (value !== undefined && !id(value)) return 'INVALID_TOKEN';
     }
     const positive=n=>Number.isSafeInteger(n) && n>0;
-    const count=n=>Number.isSafeInteger(n) && n>=0 && n<=16384;
+    const count=n=>Number.isSafeInteger(n) && n>=0 && n<=32768;
     if (['PLAY_CONTROL','MEDIA_ACTIVE','PEER_PROGRESS','CHUNK_INTEGRITY'].includes(data.type)) {
         if (data.type==='MEDIA_ACTIVE' && keys(data,['roomId','version','type'])) return;
         if (!id(data.mediaId) || data.type!=='CHUNK_INTEGRITY' && !positive(data.sequence)) return 'INVALID_STATE';
         if (data.type==='PEER_PROGRESS' && (!count(data.chunks) || !Number.isSafeInteger(data.bufferedMs) ||
             data.bufferedMs<0 || data.bufferedMs>86400000)) return 'INVALID_PROGRESS';
-        if (data.type==='CHUNK_INTEGRITY' && (!count(data.index) || data.index>=16384)) return 'INVALID_INDEX';
+        if (data.type==='CHUNK_INTEGRITY' && (!count(data.index) || data.index>=32768)) return 'INVALID_INDEX';
         if (['MEDIA_ACTIVE','PLAY_CONTROL'].includes(data.type) && !positive(data.hostEpoch)) return 'INVALID_EPOCH';
         if (data.type==='MEDIA_ACTIVE' && (typeof data.digest!=='string' || !/^[0-9a-f]{64}$/.test(data.digest)))
             return 'INVALID_DIGEST';
@@ -89,6 +90,8 @@ function createSignalingHandler(manager) {
     return function handleConnection(ws) {
         ws.clientId = 'peer_' + randomUUID();
         ws.isAlive = true;
+        ws.monitor = new PingMonitor();
+        ws.traffic = { messagesSent: 0, bytesSent: 0, binaryBytes: 0, rejectedBinaryBytes: 0 };
         ws.probe=()=>{
             ws.nonce=randomUUID();
             ws.probedAt=performance.now();
@@ -98,28 +101,42 @@ function createSignalingHandler(manager) {
             if (!ws.nonce || bytes.toString()!==ws.nonce) return;
             ws.isAlive=true;
             ws.nonce=null;
-            ws.rtt=performance.now()-ws.probedAt;
-            try { manager.compactor.adapt(ws.clientId,ws.rtt); }
+            ws.monitor.update(performance.now()-ws.probedAt);
+            const sample=ws.monitor.current();
+            ws.rtt=sample.rttMs;
+            try { manager.compactor.adapt(ws.clientId,ws.rtt,Date.now(),sample.windowMs); }
             catch (err) { console.error('RTT flush failed',err); }
         });
         ws.probe();
-        const send = data => ws.send(JSON.stringify(data));
+        const send = data => sendFrame(ws, data);
         const error = code => send({ type: 'PROTOCOL_ERROR', code });
         send({ type: 'WELCOME', clientId: ws.clientId, protocolVersion: 1, durableState:1, serverTime: Date.now() });
-        let start = Date.now(), count = 0;
+        let start = Date.now(), count = 0, writes = 0;
         function handle(raw,binary) {
             const receivedAt = Date.now();
             if (ws.readyState !== 1) return;
-            if (Date.now() - start >= 1000) { start = Date.now(); count = 0; }
+            if (Date.now() - start >= 1000) { start = Date.now(); count = writes = 0; }
             if (++count > 200) return ws.close(1008, 'Rate limit');
-            if (binary) return error('TEXT_REQUIRED');
+            if (binary) {
+                ws.traffic.binaryBytes += raw.length;
+                ws.traffic.rejectedBinaryBytes += raw.length;
+                return error('TEXT_REQUIRED');
+            }
             let data;
             try { data = JSON.parse(raw); } catch { return error('INVALID_JSON'); }
             const messageId = object(data) && id(data.messageId) ? data.messageId : undefined;
             data = unpack(data);
             const invalid = validate(data);
             if (invalid) return send({ type: 'PROTOCOL_ERROR', code: invalid, messageId, retryable: false });
-            if (data.type === 'NTP_PING') return send(createClockPong(data.t1 ?? data.t0, receivedAt));
+            if (data.type === 'NTP_PING') {
+                const room = manager.rooms.get(manager.clientToRoom.get(ws.clientId));
+                const {messagesSent,bytesSent,binaryBytes,rejectedBinaryBytes} = ws.traffic;
+                return send({ ...createClockPong(data.t1 ?? data.t0, receivedAt), ...ws.monitor.current(),
+                    messagesSent, bytesSent, mediaBytes:binaryBytes-rejectedBinaryBytes, rejectedBinaryBytes,
+                    roomBuffer:room?.bufferReport ?? null });
+            }
+            if (data.type !== 'SIGNAL' && data.type !== 'PEER_PROGRESS' && ++writes > 40)
+                return ws.close(1008, 'State write limit');
             if (['CREATE_ROOM', 'JOIN_ROOM'].includes(data.type)) {
                 const denied = manager.admit(ws, data);
                 if (denied) error(denied);
@@ -141,6 +158,11 @@ function createSignalingHandler(manager) {
                 const denied=manager.record(ws,room,data,messageId);
                 if (denied) send({type:'PROTOCOL_ERROR',code:denied,messageId});
                 else if (messageId && data.type!=='PEER_PROGRESS') send({type:'COMMITTED',messageId});
+                break;
+            }
+            case 'END_ROOM': {
+                const denied = manager.endRoom(ws);
+                if (denied) error(denied);
                 break;
             }
             case 'LEAVE_ROOM':

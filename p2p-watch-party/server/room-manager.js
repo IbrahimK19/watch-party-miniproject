@@ -3,19 +3,22 @@ const {Compactor}=require('./state-compaction');
 const { randomUUID, randomBytes } = require('node:crypto');
 
 const capability = () => randomBytes(24).toString('base64url');
-const send = (ws, message) => ws.send(JSON.stringify(message));
+const { send } = require('./transport');
 
 class RoomManager {
-    constructor(database,enabled=true) {
+    constructor(database,enabled=true,iceServers=()=>[]) {
+        this.iceServers=iceServers;
         this.rooms = new Map();
         this.clientToRoom = new Map();
         this.database=database;
         this.compactor=new Compactor(batch=>{
-            for (const d of database.diagnostics(batch)) {
+            for (const d of database.diagnostics(batch,true)) {
                 const room=this.rooms.get(d.roomId);
-                if (room?.generation===d.generation && room.peers.has(d.peerId) && room.media?.id===d.mediaId)
+                if (room?.generation===d.generation && room.peers.has(d.peerId) && room.media?.id===d.mediaId) {
+                    room.bufferReport=d.report;
                     this.broadcastToRoom(d.roomId,{type:d.type,peerId:d.peerId,mediaId:d.mediaId,
                         sequence:d.sequence,value:d.value});
+                }
             }
         },enabled);
         for (const stored of database?.recover() || []) {
@@ -75,6 +78,7 @@ class RoomManager {
         }
         if (creating) {
             if (room) return 'ROOM_EXISTS';
+            if (this.rooms.size >= 256) return 'SERVER_FULL';
             room = { generation:randomUUID(), roomId, createdAt: Date.now(), peers: new Map(), resumes: new Map(),
                 hostId: null, hostEpoch: 1, version: 0, mediaActive: false,
                 inviteToken: capability(), expiresAt: Date.now() + 15 * 60000 };
@@ -119,13 +123,12 @@ class RoomManager {
         send(peer.ws, { type: 'JOINED_ROOM', roomId: room.roomId, clientId: peer.clientId, selfId: peer.clientId,
             role: peer.role, isHost: peer.role === 'host', hostId: room.hostId,
             hostEpoch: room.hostEpoch, roomVersion: room.version, inviteToken: room.inviteToken,
-            expiresAt: room.expiresAt, resumeToken: peer.resumeToken });
+            expiresAt: room.expiresAt, resumeToken: peer.resumeToken, iceServers:this.iceServers(peer.clientId) });
     }
 
     broadcastToRoom(roomId, message) {
-        const encoded = JSON.stringify({ ...message, roomId });
         for (const peer of this.rooms.get(roomId).peers.values()) {
-            if (peer.ws.readyState === 1) peer.ws.send(encoded);
+            send(peer.ws, { ...message, roomId });
         }
     }
 
@@ -136,6 +139,20 @@ class RoomManager {
         }));
         this.broadcastToRoom(roomId, { type: 'ROOM_PEERS', peers, hostId: room.hostId,
             hostEpoch: room.hostEpoch, roomVersion: room.version });
+    }
+
+    endRoom(ws) {
+        const roomId = this.clientToRoom.get(ws.clientId);
+        const room = this.rooms.get(roomId);
+        if (!room || room.hostId !== ws.clientId) return 'HOST_REQUIRED';
+        this.compactor.flush(Infinity, room.generation);
+        const next = { ...room, hostId: null, hostEpoch: room.hostEpoch + 1,
+            version: room.version + 1, peers: new Map(), resumes: new Map() };
+        this.database?.commit(next, [{ kind: 'ROOM_ENDED', peer: ws.clientId }], true);
+        for (const resume of room.resumes.values()) clearTimeout(resume.timer);
+        this.rooms.delete(roomId);
+        for (const peer of room.peers.values()) this.clientToRoom.delete(peer.clientId);
+        for (const peer of room.peers.values()) send(peer.ws, { type: 'ROOM_ENDED', roomId });
     }
 
     removeClient(ws, unexpected = false) {
@@ -179,7 +196,8 @@ class RoomManager {
         if (kind==='PEER_PROGRESS') {
             if (!room.media || data.mediaId!==room.media.id) return 'STALE_MEDIA';
             this.compactor.offer({generation:room.generation,roomId:room.roomId,mediaId:data.mediaId,
-                peerId:peer,type:kind,sequence:data.sequence,value:{chunks:data.chunks,bufferedMs:data.bufferedMs}},ws.rtt);
+                peerId:peer,type:kind,sequence:data.sequence,value:{chunks:data.chunks,bufferedMs:data.bufferedMs}},
+                ws.rtt, Date.now(), ws.monitor?.current().windowMs);
             return;
         }
         const old=this.database.find.get(room.generation,peer,id);
