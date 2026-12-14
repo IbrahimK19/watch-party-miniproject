@@ -18,7 +18,7 @@ With FFmpeg installed, an example local conversion command is `ffmpeg -i input.w
 
 The protocol accepts files up to 2 GiB. This is an input bound. See the measured runs in the test report before choosing a demonstration file.
 
-1. The host reads up to eight 64 KiB pieces per batch, hashes each with SHA-256, then announces the manifest. Prehashing defers the first transfer until the host has read the file once. The host retains the original File handle for subsequent reads.
+1. The host reads up to eight 64 KiB pieces per batch, hashes each with SHA-256, then waits for the matching SQLite commit acknowledgement before announcing the manifest. Prehashing defers the first transfer until the host has read the file once. The host retains the original File handle for subsequent reads.
 2. One full verification piece comprises four logical 16 KiB transfer blocks. Only the last block may be short. Each frame carries a 48-byte header with media UUID, request ID, piece index and piece-relative byte offset. Smaller negotiated message limits can split a block. A frame cannot span two blocks.
 3. The receiver verifies a whole piece against a digest from the current host. Requests can complete in different orders. Frames within a request use an ordered channel. Only successfully committed pieces become available to the player and other peers.
 4. The scheduler prioritizes actual player requests, initialization bytes and estimated playback deadlines. Remaining work can use rarest-first selection. Guest uploads read the same committed cache used for playback.
@@ -30,7 +30,10 @@ For each new guest file, call `ChunkStore.configure(meta)` after validating meta
 | File size | Guest payload storage | Lifetime |
 | --- | --- | --- |
 | Up to 32 MiB | In-memory map | Current page and media generation |
-| Over 32 MiB | One IndexedDB database per generation, opened lazily | Current page and media generation, including service worker restarts |
+| Over 32 through 64 MiB | One IndexedDB database per generation, opened lazily | Current page and media generation, including service worker restarts |
+| Over 64 MiB | One temporary origin-private file per generation where supported. IndexedDB fallback without worker sync handles. | Same as above |
+
+A dedicated worker owns the [synchronous file handle](https://developer.mozilla.org/en-US/docs/Web/API/FileSystemSyncAccessHandle). It checks the write length before publishing ownership. This cache has no crash durability guarantee. Web Locks separate active files from orphans. A guest that loses a piece sends a request-specific NO_PIECE. The requester removes that advertisement and can try another source.
 
 Storage metrics count retained payload bytes. They exclude browser database overhead, metadata, decoding buffers, active transfers, transient reads and browser-managed disk caching. The manifest, availability and ownership indexes scale with piece count, bounded by 32,768 pieces at 2 GiB.
 
@@ -49,5 +52,5 @@ Single satisfiable ranges receive HTTP 206. Invalid or multiple ranges receive 4
 Run from `p2p-watch-party` with an installed Chrome browser or set `CHROME_PATH`.
 
 - `node --test tests/media_cache.test.js` checks admission, duplicates, delayed writes, replaced reads, injected quota failure and cancellation.
-- `node tests/run_binary.cjs --media_cache` writes 32 MiB plus one byte of deterministic data through the actual browser store, checks cross-piece and suffix reads via the worker, verifies isolation and waits for deletion. This isolates the storage adapter from network and decoder behavior.
+- `node tests/run_binary.cjs --media_cache` checks both ends of a 100 MiB OPFS file, writes 32 MiB plus one byte of deterministic data through the actual browser store, checks cross-piece and suffix reads via the worker, verifies isolation and waits for deletion. This isolates the storage adapter from network and decoder behavior.
 - Use the separate `--progressive`, `--swarm` and `--large` suites with generated MP4 fixtures for WebRTC delivery, decoding and seeding evidence.

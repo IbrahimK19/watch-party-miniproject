@@ -1,0 +1,57 @@
+Chrome/158.0.8127.108 http://127.0.0.1:59032
+Chrome/158.0.8127.108 http://127.0.0.1:51787
+Late join {
+  h: {
+    at: 1797227193317.4,
+    position: 18.914356,
+    rate: 1,
+    ready: 4,
+    paused: false,
+    seeking: false,
+    seeks: 0,
+    frames: 458
+  },
+  g: {
+    at: 1797227193323.8,
+    position: 18.882227,
+    rate: 1.0160054829101564,
+    ready: 4,
+    paused: false,
+    seeking: false,
+    seeks: 0,
+    frames: 380
+  },
+  drift: -38.529146484376184
+}
+{
+  injectedMs: 450,
+  firstDriftMs: 318.4809511718728,
+  convergenceMs: 5754.89990234375,
+  samples: 61,
+  finalMedianAbsMs: 35.57742675781377,
+  finalMaxAbsMs: 46.909902343751384,
+  correctiveSeeks: 0,
+  frames: 165
+}
+{
+  injectedMs: -450,
+  firstDriftMs: -511.9810976562525,
+  convergenceMs: 7453.89990234375,
+  samples: 77,
+  finalMedianAbsMs: 38.84112207031035,
+  finalMaxAbsMs: 47.89414648437071,
+  correctiveSeeks: 0,
+  frames: 222
+}
+{
+  injectedMs: 1500,
+  firstDriftMs: 1326.5089511718752,
+  convergenceMs: 2374.10009765625,
+  samples: 29,
+  finalMedianAbsMs: 37.96919531249847,
+  finalMaxAbsMs: 45.69009765624713,
+  correctiveSeeks: 1,
+  frames: 106
+}
+Pause, seek, resume and loss of authority passed
+Committed controls 8 diagnostic rows written 102

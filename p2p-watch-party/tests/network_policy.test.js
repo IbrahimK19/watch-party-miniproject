@@ -34,3 +34,9 @@ test('aggregate pacing respects upload limit, locally starved video and clock no
     assert.ok(bufferTarget(200,500,50)>6);
     assert.equal(bufferTarget(1,500,900),20);
 });
+
+test('negotiation error labels exclude session descriptions and identifiers', async () => {
+    const {safeRtcError}=await policy;
+    assert.equal(safeRtcError(new DOMException('sensitive test description','OperationError')),'OperationError');
+    assert.equal(safeRtcError({name:'sensitive',message:'sensitive test description'}),'RTC error');
+});

@@ -1,0 +1,8 @@
+Chrome/158.0.8127.108 http://127.0.0.1:62003
+Chrome/158.0.8127.108 http://127.0.0.1:53623
+State transaction failed SQLITE_CONSTRAINT_TRIGGER
+Browser required activation after navigation
+Guest recovered from local EOF and a local seek while paused
+Leave transaction failed SQLITE_CONSTRAINT_TRIGGER
+Rejected departure preserved authority and token until a confirmed retry
+Rejected replacement retained prior sources, committed retry played and an active guest refreshed successfully

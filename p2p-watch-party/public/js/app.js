@@ -12,7 +12,8 @@
 
 import { BLOCK_SIZE, HEADER, CHUNK_SIZE, sha256, PAGE, BulkQueue, frames, lengthAt, prepareFile, receiveFrame, validMetadata } from './binary-transfer.js';
 import {playerStream, checkMp4} from './player-stream.js';
-import {selectedPath, TrafficMeter, UploadBudget, bufferTarget} from './network-policy.js';
+import {safeRtcError, selectedPath, TrafficMeter, UploadBudget, bufferTarget} from './network-policy.js';
+import {renderRoom,trafficCells,bindDrop} from './room-view.js';
 import { ChunkStore } from './chunk-store.js';
 import { createInviteDialog } from './room-invite.js';
 import { SignalingClient } from './signaling-client.js';
@@ -38,13 +39,21 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
     let isHost = false;
     let hostId = null;
     let membership = null;
-    let leavingRoom = false;
+    let leavingRoom = null;
+    function exitPage() {
+        clearTimeout(leavingRoom?.timer);
+        forgetMembership();
+        chunkStore.clear();
+        detachPlayer();
+        location.replace(location.pathname);
+    }
     try { membership = JSON.parse(sessionStorage.getItem('roomMembership')); }
     catch { sessionStorage.removeItem('roomMembership'); }
     const params = new URLSearchParams(location.search);
     if (params.has('room') && params.get('room').trim().toLowerCase() !== membership?.roomId) membership = null;
     let hostEpoch = 0;
     let hostDeparted = false;
+    let independentPlayback = false;
     function authority(id, epoch = hostEpoch) {
         if (epoch < hostEpoch) return;
         const changed = hostId !== id || hostEpoch !== epoch;
@@ -55,6 +64,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
         document.getElementById('end-room').hidden = !isHost;
         elements.hostControls.classList.toggle('hidden', !isHost);
         if (changed) {
+            independentPlayback = false;
             resetTimeline();
             if (!isHost && fileMetadata && !video.paused) video.pause();
             if (!id && fileMetadata) showPlayer('Playback paused. Waiting for an authorized host.');
@@ -85,7 +95,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
     const chunkScheduler = new ChunkScheduler();
     const syncController = new SyncController();
     let sequence = 0, revision = 0, lastRequest = -Infinity;
-    let hardSeekCount = 0;
+    let hardSeekCount = 0, injectedDrift = false;
     let lastSkewMs = 0;
     let currentPlayoutRate = 1.0;
     let syncStateStatus = 'Ready';
@@ -149,7 +159,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
     // Some browsers leave the element seeking after the worker errors a partial
     // response. Reopen only if verified data has arrived since the stall.
     setInterval(() => {
-        if (hostDeparted || !stalledAt || isHost || fileMetadata?.type !== 'video/mp4' ||
+        if (hostDeparted && !independentPlayback || !stalledAt || isHost || fileMetadata?.type !== 'video/mp4' ||
             !enablePlayback.classList.contains('hidden') || performance.now()-stalledAt < 17000) return;
         if (!video.error && !video.seeking && video.readyState >= 3) {
             stalledAt = 0;
@@ -171,12 +181,12 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
         handleFileMetadata(fileMetadata);
     }
     function showPlayer(text, loading = false, recoverable = false) {
-        if (hostDeparted) {
+        if (hostDeparted && !independentPlayback) {
             text = fileMetadata ? 'Host left. Shared playback paused.' : 'Host left. Media metadata unavailable.';
             loading = recoverable = false;
         }
         if (storageFailure) { text = storageFailure; loading = recoverable = false; }
-        status.textContent = elements.loaderText.textContent = text;
+        status.textContent = elements.loaderText.textContent = independentPlayback ? 'Local playback · '+text : text;
         elements.videoLoader.style.display = loading ? 'flex' : 'none';
         retryPlayback.classList.toggle('hidden', !recoverable);
         playerFailure = recoverable;
@@ -203,18 +213,27 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
     const wsProtocol = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
     let durableState=false, progressSequence=0, lastProgress='';
     const awaitingCommit=new Map();
-    function durable(message) {
+    function settleCommit(key,confirmed) {
+        const pending=awaitingCommit.get(key);
+        if (!pending) return;
+        awaitingCommit.delete(key);
+        clearTimeout(pending.timer);
+        pending.confirm?.(confirmed);
+    }
+    function durable(message,confirm) {
         if (!socket.send({...message,version:1,roomId:myRoomId})) {
             addChatMessage('System','Disconnected. '+message.type+' could not be saved.');
+            confirm?.(false);
             return false;
         }
         if (durableState) {
             const key=String(socket.messageNumber);
-            awaitingCommit.set(key,setTimeout(()=>{
-                awaitingCommit.delete(key);
+            const timer=setTimeout(()=>{
+                settleCommit(key,false);
                 addChatMessage('System','Server did not confirm '+message.type+'. Check the connection.');
-            },10000));
-        }
+            },10000);
+            awaitingCommit.set(key,{timer,confirm});
+        } else confirm?.(false);
         return true;
     }
     let ntpIntervalId = null;
@@ -229,9 +248,11 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
             }
         },
         onClose: (backoffMs) => {
+            serverSample = null;
+            for (const key of awaitingCommit.keys()) settleCommit(key,false);
             inviteDialog.disconnected();
             elements.copyRoomBtn.disabled = true;
-            if (leavingRoom) return location.replace(location.pathname);
+            if (leavingRoom) return exitPage();
             elements.hostBtn.disabled = elements.guestBtn.disabled = true;
             document.getElementById('roomError').textContent = backoffMs
                 ? 'Waiting for the room server to reconnect...'
@@ -243,8 +264,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
         onMessage: async (msg) => {
             switch (msg.type) {
                 case 'COMMITTED':
-                    clearTimeout(awaitingCommit.get(msg.messageId));
-                    awaitingCommit.delete(msg.messageId);
+                    settleCommit(msg.messageId,true);
                     break;
                 case 'PEER_PROGRESS': {
                     const peer=swarmPeers.get(msg.peerId);
@@ -254,7 +274,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
                 case 'WELCOME':
                     durableState=msg.durableState===1;
                     lastProgress='';
-                    if (msg.protocolVersion !== 1) {
+                    if (msg.protocolVersion !== 1 || !durableState) {
                         elements.hostBtn.disabled = elements.guestBtn.disabled = true;
                         document.getElementById('roomError').textContent =
                             'This room server is incompatible. Restart the project server with npm start, then reload this page.';
@@ -288,6 +308,9 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
                     authority(msg.hostId, msg.hostEpoch);
                     elements.roomDisplay.textContent = 'Room: ' + myRoomId + (isHost ? ' (Host)' : ' (Guest)');
                     elements.roomSetupModal.classList.add('hidden');
+                    if (!fileMetadata) showPlayer(isHost ? 'Choose a movie to get started' : 'Waiting for the host');
+                    elements.loaderText.textContent = isHost ? 'Drop a movie here' : 'Waiting for the host to choose a movie';
+                    if (!fileMetadata) elements.videoLoader.style.display='flex';
                     elements.copyRoomBtn.disabled = false;
                     document.getElementById('leaveRoomBtn').disabled = false;
                     break;
@@ -295,18 +318,22 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
                     sessionStorage.setItem('admissionError','Room ended by host.');
                     // falls through
                 case 'LEFT_ROOM':
-                    chunkStore.clear();
-                    detachPlayer();
-                    forgetMembership();
-                    location.replace(location.pathname);
+                    exitPage();
                     break;
                 case 'INVITE':
                     if (msg.roomId === myRoomId) inviteDialog.receive(msg);
                     break;
                 case 'PROTOCOL_ERROR':
+                    if (leavingRoom && leavingRoom.id===msg.messageId) {
+                        clearTimeout(leavingRoom.timer);
+                        leavingRoom=null;
+                        document.getElementById('leaveRoomBtn').disabled=false;
+                        addChatMessage('System','Could not leave. You are still connected. Retry or close this tab.');
+                        pumpUploads();
+                        break;
+                    }
                     if (awaitingCommit.has(msg.messageId) || msg.code==='PERSISTENCE_FAILED') {
-                        clearTimeout(awaitingCommit.get(msg.messageId));
-                        awaitingCommit.delete(msg.messageId);
+                        settleCommit(msg.messageId,false);
                         addChatMessage('System','State was not saved: '+msg.code);
                     }
                     document.getElementById('roomError').textContent = roomErrorMessage(msg.code);
@@ -388,7 +415,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
                 if (peerRecord) {
                     clearTimeout(peerRecord.negotiationTimer);
                     peerRecord.disposeBulk?.();
-                    try { peerRecord.pc.close(); } catch (error) { console.warn('Peer cleanup failed',error); }
+                    try { peerRecord.pc.close(); } catch (error) { console.warn('Peer cleanup failed',safeRtcError(error)); }
                 }
                 // To avoid glare, tie-breaker: the peer with smaller ID initiates
                 const isInitiator = myId < peer.id;
@@ -499,7 +526,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
                         socket.send(JSON.stringify({ type: 'SIGNAL', version: 1, roomId: myRoomId, target: peerId, payload: { offer: pc.localDescription } }));
                     }
                 } catch (error) {
-                    if (pc.signalingState !== 'closed') console.error('[Offer Error]', error);
+                    if (pc.signalingState !== 'closed') console.error('[Offer Error]',safeRtcError(error));
                 }
             };
         } else {
@@ -560,7 +587,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
             if (oldRecord.syncChannel) oldRecord.syncChannel.close();
             if (oldRecord.bulkChannel) oldRecord.bulkChannel.close();
             oldRecord.pc.close();
-        } catch (error) { console.warn('Peer cleanup failed',error); }
+        } catch (error) { console.warn('Peer cleanup failed',safeRtcError(error)); }
 
         const isInitiator = myId < peerId;
         const freshRecord = createPeerConnection(peerId, role, displayName, isInitiator);
@@ -583,7 +610,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
         peer.signals = (peer.signals || Promise.resolve())
             .then(() => swarmPeers.get(id) === peer && handleSignal(id, payload))
             .catch(error => {
-                console.warn('[Negotiation]', error);
+                console.warn('[Negotiation]',safeRtcError(error));
                 if (swarmPeers.get(id) === peer) schedulePeerReconnect(id);
             });
     }
@@ -628,7 +655,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
             try {
                 await pc.addIceCandidate(new RTCIceCandidate(payload.ice));
             } catch (e) {
-                console.warn('[ICE Candidate Add Warning]', e);
+                console.warn('[ICE Candidate Add Warning]',safeRtcError(e));
             }
         }
         if (pc.remoteDescription) {
@@ -636,7 +663,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
                 try {
                     await pc.addIceCandidate(candidate);
                 } catch (e) {
-                    console.warn('[Queued ICE Candidate Warning]', e);
+                    console.warn('[Queued ICE Candidate Warning]',safeRtcError(e));
                 }
             }
         }
@@ -661,7 +688,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
             if (peerRecord.syncChannel) peerRecord.syncChannel.close();
             if (peerRecord.bulkChannel) peerRecord.bulkChannel.close();
             peerRecord.pc.close();
-        } catch (error) { console.warn('Peer cleanup failed',error); }
+        } catch (error) { console.warn('Peer cleanup failed',safeRtcError(error)); }
 
         swarmPeers.delete(peerId);
         updatePeerDiagnosticsTable();
@@ -677,7 +704,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
         } catch (error) {
             peerRecord.connectionType = 'Unknown';
             peerRecord.rttMs = null;
-            console.warn('ICE statistics unavailable',error);
+            console.warn('ICE statistics unavailable',safeRtcError(error));
         }
         updatePeerDiagnosticsTable();
     }
@@ -729,6 +756,8 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
         detachPlayer();
         if (meta.type === 'application/octet-stream') showPlayer('Binary transfer only');
         fileMetadata = meta;
+        injectedDrift=false;
+        telemetryStore.entries.length=0;
         hardSeekCount = 0;
         for (const key of Object.keys(seekCounts)) seekCounts[key]=0;
         resetTimeline();
@@ -766,7 +795,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
         channel.binaryType = 'arraybuffer';
         const current = () => swarmPeers.get(peer.peerId) === peer && !peer.disposed;
         function fail(error) {
-            console.warn('[Bulk]', error);
+            console.warn('[Bulk]',safeRtcError(error));
             channel.close();
             close();
         }
@@ -899,6 +928,14 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
                     for (const i of msg.chunks) peer.hasChunks.add(i);
                 } else if (lengthAt(fileMetadata, msg.index)) {
                     if (msg.type === 'REQUEST_CHUNK') return queueResponse(peer, msg);
+                    if (msg.type === 'NO_PIECE') {
+                        const pending=peer.inflight.get(msg.index);
+                        if (!pending || pending.requestId!==msg.requestId || pending.verifying) return;
+                        peer.hasChunks.delete(msg.index);
+                        retry(peer,msg.index);
+                        scheduleSwarmTick();
+                        return;
+                    }
                     if (msg.type === 'CANCEL_CHUNK') {
                         if (peer.outgoing.get(msg.index)?.requestId === msg.requestId)
                             peer.outgoing.delete(msg.index);
@@ -910,7 +947,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
                 scheduleCanvasRender();
                 scheduleSwarmTick();
             } catch (error) {
-                console.warn('[Bulk receive]', error);
+                console.warn('[Bulk receive]',safeRtcError(error));
             }
         };
     }
@@ -939,7 +976,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
                     send({type:'HAVE_CHUNKS', mediaId, chunks:owned.slice(i, i + 512)});
             }
         } catch (error) {
-            console.warn(error);
+            console.warn('Bulk announcement failed',safeRtcError(error));
             peer.bulkChannel.close();
         }
     }
@@ -948,6 +985,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
     // round; a congested channel cannot monopolize disk reads or block others.
     let reading = 0, lastReceiver = null;
     function pumpUploads() {
+        if (leavingRoom) return;
         const peers = [...swarmPeers.values()];
         while (reading < 4) {
             const start = peers.findIndex(p=>p.peerId===lastReceiver)+1;
@@ -972,7 +1010,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
             peer.outgoing.delete(msg.index);
             lastReceiver = peer.peerId;
             reading++;
-            serveChunkRequest(peer,msg).catch(error=>console.warn('Chunk read failed',error))
+            serveChunkRequest(peer,msg).catch(error=>console.warn('Chunk read failed',safeRtcError(error)))
                 .finally(()=>{ reading--; pumpUploads(); });
         }
     }
@@ -980,10 +1018,14 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
     function queueResponse(peer, msg) {
         const {index, requestId} = msg;
         if (!Number.isInteger(requestId) || requestId <= 0 || requestId > 0xffffffff ||
-            !chunkStore.has(index) || peer.seen.has(requestId) || peer.serving.has(index) ||
+            peer.seen.has(requestId) || peer.serving.has(index) ||
             (!peer.outgoing.has(index) && peer.outgoing.size >= CONFIG.MAX_INFLIGHT_PER_PEER)) return;
         peer.seen.add(requestId);
         if (peer.seen.size > 256) peer.seen.delete(peer.seen.values().next().value);
+        if (!chunkStore.has(index)) {
+            peer.queue.send({type:'NO_PIECE',mediaId:msg.mediaId,index,requestId});
+            return;
+        }
         peer.outgoing.set(index,{index,requestId,mediaId:msg.mediaId,priority:msg.priority===true});
         pumpUploads();
     }
@@ -1006,7 +1048,11 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
                 updatePeerDiagnosticsTable();
             });
         } finally {
-            if (!queued && meta === fileMetadata) peer.serving.delete(index);
+            if (!queued && meta === fileMetadata) {
+                peer.serving.delete(index);
+                if (!chunkStore.has(index) && peer.ready)
+                    peer.queue.send({type:'NO_PIECE',mediaId:msg.mediaId,index,requestId:msg.requestId});
+            }
         }
     }
 
@@ -1164,7 +1210,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
     if (elements.videoFilePicker) {
         elements.videoFilePicker.onchange = async (e) => {
             const file = e.target.files[0];
-            if (!file || !isHost) return;
+            if (!file || !isHost || elements.videoFilePicker.disabled) return;
             selection?.abort();
             const controller = selection = new AbortController();
             elements.fileInfoText.textContent = 'Verifying ' + file.name;
@@ -1189,9 +1235,18 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
             }
             const {meta, hashes} = prepared;
             const digest=await sha256(new TextEncoder().encode(hashes.join('')));
-            if (controller.signal.aborted || !isHost ||
-                !durable(durableState ? {type:'MEDIA_ACTIVE',mediaId:meta.mediaId,digest,hostEpoch,
-                    sequence:++sequence} : {type:'MEDIA_ACTIVE'})) return;
+            if (controller.signal.aborted || !isHost) return;
+            const epoch=hostEpoch;
+            elements.videoFilePicker.disabled=true;
+            const saved=await new Promise(resolve=>durable({type:'MEDIA_ACTIVE',
+                mediaId:meta.mediaId,digest,hostEpoch,sequence:++sequence},resolve));
+            elements.videoFilePicker.disabled=false;
+            if (controller.signal.aborted || !isHost || hostEpoch!==epoch) return;
+            if (!saved) {
+                elements.fileInfoText.textContent='Could not confirm the movie change. Choose it again to retry.';
+                elements.videoFilePicker.value='';
+                return;
+            }
             const {totalChunks} = meta;
             resetTransfer(meta, hashes, file);
             for (let i = 0; i < totalChunks; i++) chunkStore.addOwned(i);
@@ -1232,7 +1287,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
             channel.send(JSON.stringify({type:'SYNC_REQUEST',version:1,roomId:myRoomId,
                 hostEpoch,mediaId:fileMetadata.mediaId}));
         } catch (error) {
-            console.warn('Cannot request playback snapshot',error);
+            console.warn('Cannot request playback snapshot',safeRtcError(error));
             channel.close();
         }
     }
@@ -1253,7 +1308,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
             if (channel?.readyState !== 'open' || (!action && channel.bufferedAmount > 8192)) continue;
             try { channel.send(packet); }
             catch (error) {
-                console.warn('Playback channel unavailable', error);
+                console.warn('Playback channel unavailable',safeRtcError(error));
                 if (action) channel.close();
             }
         }
@@ -1349,8 +1404,16 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
     };
     video.onplay = () => sendTimeline('play');
     video.onpause = () => sendTimeline('pause');
-    video.onended = () => sendTimeline('pause');
-    video.onseeked = () => sendTimeline('seek');
+    video.onended = () => {
+        if (isHost) sendTimeline('pause');
+        else if (syncController.frame?.state==='playing') requestSnapshot();
+    };
+    video.onseeked = () => {
+        if (isHost) return sendTimeline('seek');
+        const frame=syncController.frame;
+        if (frame?.state==='paused' && Math.abs(frame.position-video.currentTime)>0.05)
+            requestSnapshot();
+    };
     video.onloadedmetadata = () => isHost ? sendTimeline('snapshot') : requestSnapshot();
     video.addEventListener('canplay', () => {
         if (!isHost && syncController.frame) applyTimeline();
@@ -1390,6 +1453,11 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
             if (ranges.start(i)<=target && ranges.end(i)>=Math.min(video.duration,target+0.25))
                 targetReady = true;
         }
+        if (!video.seeking && !syncController.pending &&
+            ((video.ended && syncController.frame.state==='playing' && target<video.duration-0.25) ||
+            (syncController.frame.state==='paused' && Math.abs(target-video.currentTime)>0.05))) {
+            requestSnapshot();
+        }
         const decision = syncController.step({now,position:video.currentTime,duration:video.duration,
             paused:video.paused,seeking:video.seeking,buffering:video.readyState<3,
             bufferAhead:bufferedSeconds(),
@@ -1422,6 +1490,11 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
             chunksOwned: chunkStore.size,
             totalChunks: totalChunksExpected,
             peersCount: swarmPeers.size,
+            seekReasons: Object.values(seekCounts).join('/'),
+            windowMs: serverSample?.windowMs,
+            buffer: bufferedSeconds().toFixed(2),
+            fixtureBytes: fileMetadata?.size,
+            simulated: injectedDrift,
             rttMs: Math.round(clock.rtt),
             offsetMs: Math.round(clock.offset)
         });
@@ -1448,7 +1521,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
     if (elements.injectDriftBtn) {
         elements.injectDriftBtn.onclick = () => {
             if (elements.videoElement) {
-                // Add artificial 400ms offset
+                injectedDrift=true;
                 elements.videoElement.currentTime += 0.450;
                 addChatMessage('Test', 'Injected artificial +450ms drift to test adaptive playout controller.');
             }
@@ -1507,7 +1580,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
             elements.telemetrySkew.style.color = Math.abs(lastSkewMs) <= 30 ? '#4ade80' : (Math.abs(lastSkewMs) <= 500 ? '#facc15' : '#f87171');
         }
         if (elements.telemetryRate) elements.telemetryRate.innerText = `${currentPlayoutRate.toFixed(2)}x`;
-        if (elements.telemetryState) elements.telemetryState.innerText = syncStateStatus;
+        if (elements.telemetryState) elements.telemetryState.innerText = isHost ? 'Host clock' : syncStateStatus;
         if (elements.telemetrySeeks) elements.telemetrySeeks.innerText = hardSeekCount;
     }
 
@@ -1525,6 +1598,10 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
         if (!elements.peerTableBody) return;
         elements.peerTableBody.innerHTML = '';
 
+        renderRoom({peers:[...swarmPeers.values()],host:hostId,isHost,username:localDisplayName,
+            store:chunkStore,file:fileMetadata,sample:serverSample,target:targetSeconds,buffer:bufferedSeconds(),
+            seeks:seekCounts,sync:independentPlayback?'Local playback':syncStateStatus,
+            logs:telemetryStore.entries.length,departed:hostDeparted && !independentPlayback});
         for (const [, peer] of swarmPeers) {
             const tr = document.createElement('tr');
             const sentMb = formatBytes(peer.bytesSent);
@@ -1540,6 +1617,7 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
                 <td>${peer.chunksSeeded}</td>
                 <td>${peer.syncChannel && peer.syncChannel.readyState === 'open' ? '🟢 Active' : '🟡 Connecting'}</td>
                 <td>${peer.bulkChannel?.readyState || 'connecting'}</td>
+                ${trafficCells(peer)}
             `;
             elements.peerTableBody.appendChild(tr);
         }
@@ -1603,16 +1681,42 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
         if (isHost && confirm('End this room for everyone?'))
             socket.send({type:'END_ROOM',version:1,roomId:myRoomId});
     };
+    bindDrop(()=>isHost);
+    document.getElementById('localPlayback').onclick=()=>{
+        if (!hostDeparted || hostId || !fileMetadata) return;
+        independentPlayback=true;
+        playAsGuest();
+    };
+    if (params.has('room')) document.getElementById('setupHeading').textContent='Join a watch party';
+    elements.roomIdInput.addEventListener('keydown',event=>{
+        if (event.key==='Enter') {
+            const joining=params.has('room') || /^https?:/.test(elements.roomIdInput.value.trim());
+            (joining ? elements.guestBtn : elements.hostBtn).click();
+        }
+    });
     // --- Room Modal & Join Setup ---
     function joinRoom(role) {
-        const roomId = elements.roomIdInput.value.trim() || undefined;
+        let roomId = elements.roomIdInput.value.trim() || undefined;
+        let inviteToken = new URLSearchParams(location.hash.slice(1)).get('invite') || undefined;
+        if (roomId?.includes('://')) {
+            try {
+                const invite=new URL(roomId);
+                if (invite.origin!==location.origin || role!=='guest') throw Error('Invalid invite');
+                roomId=invite.searchParams.get('room');
+                inviteToken=new URLSearchParams(invite.hash.slice(1)).get('invite');
+                if (!roomId || !inviteToken) throw Error('Incomplete invite');
+            } catch {
+                document.getElementById('roomError').textContent='Use Join room with a full invitation link from this site.';
+                return;
+            }
+        }
         localDisplayName = elements.displayNameInput.value.trim() || (role === 'host' ? 'Host' : 'Guest');
 
         if (socket.readyState === WebSocket.OPEN) {
             socket.send(JSON.stringify({
                 type: role === 'host' ? 'CREATE_ROOM' : 'JOIN_ROOM',
                 version: 1, roomId,
-                inviteToken: role === 'guest' ? new URLSearchParams(location.hash.slice(1)).get('invite') || undefined : undefined,
+                inviteToken: role === 'guest' ? inviteToken : undefined,
                 displayName: localDisplayName
             }));
         } else {
@@ -1628,10 +1732,10 @@ import { escapeHtml, formatBytes, roomErrorMessage } from './ui.js';
         if (!socket.send({ type: 'GET_INVITE', version: 1, roomId: myRoomId })) inviteDialog.disconnected();
     };
     document.getElementById('leaveRoomBtn').onclick = () => {
-        leavingRoom = true;
-        forgetMembership();
-        authority(null);
-        if (!socket.send({ type: 'LEAVE_ROOM', version: 1, roomId: myRoomId })) location.replace(location.pathname);
+        if (leavingRoom) return;
+        if (!socket.send({ type:'LEAVE_ROOM',version:1,roomId:myRoomId })) return exitPage();
+        document.getElementById('leaveRoomBtn').disabled=true;
+        leavingRoom={id:String(socket.messageNumber),timer:setTimeout(exitPage,10000)};
     };
 
     // Check URL search params for auto-room fill

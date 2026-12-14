@@ -57,3 +57,12 @@ export class TrafficMeter {
         this.previous=ms;
     }
 }
+
+/** Browser negotiation messages can include raw ICE candidates or SDP.
+ * @param {unknown} error
+ */
+export function safeRtcError(error) {
+    const categories=['OperationError','InvalidStateError','InvalidAccessError','SyntaxError',
+        'NotSupportedError','NetworkError','TypeError','RTCError'];
+    return error instanceof Error && categories.includes(error.name) ? error.name : 'RTC error';
+}

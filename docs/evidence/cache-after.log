@@ -1,0 +1,16 @@
+Chrome/158.0.8127.108 http://127.0.0.1:58428
+Chrome/158.0.8127.108 http://127.0.0.1:53122
+IndexedDB cache and worker byte ranges {
+  largeCache: [ 'OPFS', 43, 76, 0, 131072 ],
+  memoryBytes: 0,
+  diskBytes: 33554433,
+  size: 513,
+  total: 513,
+  writeMs: 251.60000002384186,
+  first: 0,
+  second: 55,
+  crossing: [ 0, 0, 1, 1 ],
+  last: [ 10 ],
+  status: 206,
+  duplicate: false
+}

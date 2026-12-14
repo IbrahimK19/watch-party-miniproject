@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 820" fill="none">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#1b1e42"/><stop offset=".23" stop-color="#73436c"/><stop offset=".46" stop-color="#ff8666"/><stop offset=".6" stop-color="#ffc499"/><stop offset="1" stop-color="#1b1936"/></linearGradient>
+ <radialGradient id="light"><stop stop-color="#ffbb7e" stop-opacity=".78"/><stop offset="1" stop-color="#fe7652" stop-opacity="0"/></radialGradient>
+ <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fff6cd"/><stop offset="1" stop-color="#ff9374"/></linearGradient>
+ <pattern id="stars" patternUnits="userSpaceOnUse" width="203" height="129"><path d="M20 24h2m62 32h1m65 35h2m40-65h1M55 110h2" stroke="#ffe6c6" stroke-width="2" stroke-linecap="round"/></pattern>
+ <g id="tree"><path d="M0 0l-9 29 5-3-10 23 7-3-13 28 11-5-16 32 24-8v24h3V94l22 7-15-31 10 5L7 47l7 3-10-24 5 3z"/></g>
+ <g id="pines"><use href="#tree" transform="translate(0 20) scale(.7)"/><use href="#tree" x="23"/><use href="#tree" transform="translate(45 29) scale(.55)"/><use href="#tree" x="66" y="6"/><use href="#tree" transform="translate(90 -16) scale(1.12)"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h720v820H0z"/>
+<path fill="url(#stars)" opacity=".65" d="M0 0h720v290H0z"/>
+<circle cx="451" cy="290" r="280" fill="url(#light)"/>
+<circle cx="451" cy="290" r="118" fill="url(#sun)"/>
+<path d="M230 149l94-39M94 227l46-19M556 116l31-13" stroke="#ffc291" stroke-linecap="round"/>
+<path fill="#ed8e86" d="M141 273h249l-39-7-47-1-41-13-65 12zM488 313h222l-88-25-53 17z"/>
+<path fill="#b85b6a" d="M0 394l128-56 58 3 81-41 121 80 36-12 49 28 91-63 29 3 78-55 49 26v173H0z"/>
+<path fill="#753f62" d="M0 286l91 76 54 10 117 41 114-22 92 32 87-35 59 7 106-58v210H0z"/>
+<path fill="#412849" d="M0 353l63 20 82 39 63 41 117 17 136-6 89-52 170-10v324H0z"/>
+<g fill="#30203f"><use href="#pines" transform="translate(4 340) scale(1.1)"/><use href="#pines" transform="translate(116 399) scale(.62)"/><use href="#pines" transform="translate(553 370) scale(.68)"/><use href="#pines" x="639" y="302"/></g>
+<path fill="#231933" d="M0 399l86 50 198 42 87 14 97-19 74-49 94-22 84-59v464H0z"/>
+<g fill="#17172b"><use href="#pines" transform="translate(2 365) scale(1.6)"/><use href="#pines" transform="translate(536 418) scale(1.4)"/><use href="#tree" transform="translate(681 288) scale(2.55)"/></g>
+<path fill="#17172b" d="M0 450l204 102 221 35 295-115v348H0z"/>
+</svg>

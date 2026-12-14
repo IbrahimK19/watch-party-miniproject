@@ -155,7 +155,14 @@ function createSignalingHandler(manager) {
             case 'PLAY_CONTROL':
             case 'CHUNK_INTEGRITY':
             case 'PEER_PROGRESS': {
-                const denied=manager.record(ws,room,data,messageId);
+                let denied;
+                try {
+                    denied=manager.record(ws,room,data,messageId);
+                } catch (error) {
+                    console.error('State transaction failed',error.code ?? 'DATABASE_ERROR');
+                    send({type:'PROTOCOL_ERROR',code:'PERSISTENCE_FAILED',messageId});
+                    break;
+                }
                 if (denied) send({type:'PROTOCOL_ERROR',code:denied,messageId});
                 else if (messageId && data.type!=='PEER_PROGRESS') send({type:'COMMITTED',messageId});
                 break;
@@ -166,7 +173,13 @@ function createSignalingHandler(manager) {
                 break;
             }
             case 'LEAVE_ROOM':
-                manager.removeClient(ws);
+                try {
+                    manager.removeClient(ws);
+                } catch (error) {
+                    console.error('Leave transaction failed',error.code ?? 'DATABASE_ERROR');
+                    send({type:'PROTOCOL_ERROR',code:'PERSISTENCE_FAILED',messageId});
+                    break;
+                }
                 send({ type: 'LEFT_ROOM', roomId });
                 break;
             case 'GET_INVITE':

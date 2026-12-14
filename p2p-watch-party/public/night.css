@@ -1,0 +1,105 @@
+:root{color-scheme:dark;--paper:#f7f6f4;--muted:#aaaab9;--panel:#1c1c25;--line:#353540;--accent:#ff9c79;font:16px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--paper);background:#111117}
+*{box-sizing:border-box}
+body,h1,h2,h3,p,ul{margin:0}
+button,input,select,.picker{font:inherit;border:1px solid var(--line);background:#14141b;color:inherit;padding:10px 14px;min-width:0;border-radius:10px}
+button,select,.picker,summary{cursor:pointer}
+button,.picker{font-size:.92rem;background:var(--accent);color:#2b1513;font-weight:650;border-color:transparent;white-space:nowrap}
+button:hover,.picker:hover{filter:brightness(1.12)}
+button:disabled{cursor:default;opacity:.55}
+.secondary{background:#30303d;color:var(--paper);border-color:#41414d}
+.quiet{background:none;color:var(--muted)}
+.danger,#roomError{color:#ffb292}
+:focus-visible,.picker:focus-within{outline:3px solid #fcd2a1;outline-offset:3px}
+[hidden],.hidden,#roomSetupModal:not(.hidden)~#roomShell{display:none!important}
+input{width:100%}
+input::placeholder{color:#9796a6}
+h2{font-size:1.32rem;letter-spacing:-.03em}
+h3{font-size:1rem}
+#roomSetupModal{display:grid;place-items:center;min-height:100svh;background:radial-gradient(ellipse at 26% 54%,#43273680,transparent 61%),#101017;padding:30px}
+.entry{display:grid;grid-template-columns:1fr 1fr;max-width:1000px;width:100%;min-height:560px;border-radius:26px;background:var(--panel);border:1px solid #3a3740;overflow:hidden;box-shadow:0 32px 90px #0005}
+.poster{display:flex;flex-direction:column;justify-content:space-between;padding:40px 44px 50px;background:linear-gradient(0deg,#10101a 0%,transparent 65%),url(/dusk.svg) center/cover}
+.brand{display:flex;align-items:center;gap:12px;font-size:1.36rem;letter-spacing:-.055em;font-weight:750;white-space:nowrap}
+.brand i{display:block;width:31px;height:31px;background:var(--accent);clip-path:polygon(0 0,34% 0,34% 70%,60% 70%,60% 31%,43% 31%,43% 0,100% 0,100% 100%,0 100%)}
+.eyebrow{color:#ffba9e;font-size:.72rem;font-weight:700;letter-spacing:.2em}
+h1{font-size:clamp(3rem,5.4vw,4.4rem);letter-spacing:-.07em;line-height:1.04;margin:14px 0 20px}
+.poster p:last-child{color:#dedde7;max-width:315px}
+.form{display:flex;flex-direction:column;justify-content:center;padding:42px clamp(27px,4vw,56px)}
+.form h2{font-size:1.65rem;margin-bottom:10px}
+.form label{font-size:.9rem;font-weight:600;margin:20px 0 7px}
+.form input{padding:13px}
+.actions{display:flex;align-items:center;gap:10px;margin-top:22px;flex-wrap:wrap}
+.form .actions button{flex:1;padding-block:12px}
+#roomError{font-size:.88rem;margin:10px 0;min-height:22px}
+.privacy{color:var(--muted);font-size:.82rem;border-top:1px solid var(--line);padding-top:16px}
+header,nav,.playStatus,.info,#hostControls,.composer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid var(--line);padding:16px 4vw;gap:22px}
+#roomDisplay{color:#d6d5e0;overflow-wrap:anywhere;font-size:.93rem;flex:1;min-width:120px}
+nav{margin-left:auto;gap:6px}
+main{max-width:1640px;display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,25%);gap:24px;margin:auto;padding:30px 4vw}
+.screen,aside{min-width:0}
+#dropArea{position:relative;aspect-ratio:16/9;background:#070709;border-radius:16px;overflow:hidden}
+#dropArea.drag{outline:3px dashed var(--accent)}
+video{display:block;width:100%;height:100%}
+video:not([src]){background:linear-gradient(#16101955,#10101cec),url(/dusk.svg) center 46%/cover}
+#videoLoader{display:flex;position:absolute;inset:0;align-items:center;justify-content:center;text-align:center;gap:12px;pointer-events:none;padding:22px}
+video[src]+#videoLoader .spinner{width:22px;height:22px;border-radius:50%;border:3px solid #9996;border-top-color:var(--accent);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){video[src]+#videoLoader .spinner{animation:none}}
+.playStatus,.info{justify-content:space-between;padding:14px 0;color:var(--muted);font-size:.88rem}
+#playerStatus{color:var(--paper)}
+#hostControls{background:var(--panel);padding:14px;border-radius:14px}
+.picker{position:relative;overflow:hidden}
+.picker input{position:absolute;inset:0;opacity:0;cursor:pointer}
+#fileInfoText{font-size:.85rem;color:var(--muted);overflow-wrap:anywhere;flex:1;min-width:120px}
+select{padding:6px;margin-left:5px}
+aside{display:flex;flex-direction:column;gap:14px;align-self:start}
+aside section,details,dialog{background:var(--panel);padding:19px;border-radius:16px;border:1px solid var(--line)}
+aside h2{font-size:1.06rem}
+ul{padding:0;max-height:190px;overflow:auto}
+li{display:flex;align-items:center;gap:10px;font-size:.9rem;margin-top:10px;overflow-wrap:anywhere}
+li:before{content:"";width:8px;height:8px;border-radius:50%;background:#7bdfbb;flex:none}
+li.connecting:before{background:#edc773}
+#peopleCount{color:var(--muted);margin-left:5px}
+.chat{display:flex;flex-direction:column;height:clamp(320px,48vh,600px)}
+#chatMessages{overflow:auto;flex:1;font-size:.92rem;overflow-wrap:anywhere;padding:12px 0}
+.chat-entry{margin:0 0 14px}
+.chat-entry strong{color:#ffc0a8}
+.hint{color:var(--muted);font-size:.85rem}
+.composer{gap:8px;flex-wrap:nowrap}
+details{font-size:.86rem;color:var(--muted)}
+summary,h3{font-weight:600;color:var(--paper)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:18px 12px;margin:20px 0}
+.grid strong{display:block;color:var(--paper)}
+canvas{width:100%;margin-top:12px}
+details p{margin-bottom:10px}
+.mint{color:#7bdfbb}
+.sky{color:#65c7ff}
+.tableWrap{overflow:auto;max-width:100%;margin-top:12px}
+table{text-align:left;border-collapse:collapse;font-size:.83rem}
+th,td{border-bottom:1px solid var(--line);padding:9px 12px;white-space:nowrap}
+dialog{width:min(440px,93vw);padding:25px}
+dialog p{margin:14px 0;font-size:.9rem;color:var(--muted)}
+dialog::backdrop{background:#080810c9}
+@media(max-width:850px){
+ main{display:block;padding:18px}
+ aside{margin-top:16px}
+ header{gap:10px;padding:12px 18px}
+ .entry{grid-template-columns:1fr;max-width:490px}
+ #roomSetupModal{padding:16px}
+ .poster{padding:24px;gap:46px;background-position:50% 37%}
+ .poster p:last-child,.eyebrow{display:none}
+ .poster h1{font-size:2.65rem;margin:0}
+ .form{padding:22px 24px}
+ .form h2{font-size:1.27rem;margin:0}
+ .form label{margin:12px 0 5px}
+ .form input{padding:10px}
+ .actions{margin-top:16px}
+}
+@media(max-width:540px){
+ header nav{width:100%;margin:0}
+ nav button{flex:1;font-size:.82rem;padding:9px}
+ .info{gap:8px}
+ .chat{height:380px}
+ .brand{font-size:1.15rem}
+ .form .actions button{padding-inline:9px}
+}

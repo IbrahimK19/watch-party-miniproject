@@ -1,0 +1,32 @@
+Chrome/158.0.8127.108 http://127.0.0.1:53921
+Chrome/158.0.8127.108 http://127.0.0.1:63497
+Guest samples {
+  frames: 6,
+  time: 1.45195,
+  src: 'http://127.0.0.1:53920/stream?session=[redacted]&mediaId=a83bfd3e-bdfa-4350-adb9-34b55ef27a77',
+  owned: 32,
+  progress: 'Downloaded: 32/178 chunks (17%) | Buffered: 7.3 s | Waiting for chunk 32',
+  blocked: 8
+} {
+  frames: 29,
+  time: 2.462253,
+  src: 'http://127.0.0.1:53920/stream?session=[redacted]&mediaId=a83bfd3e-bdfa-4350-adb9-34b55ef27a77',
+  owned: 32,
+  progress: 'Downloaded: 32/178 chunks (17%) | Buffered: 6.2 s | Waiting for chunk 32',
+  blocked: 8
+}
+Cancelled missing read released
+Missing read returned 503
+Seek demand and requests [ [ 132 ], [ 132 ] ]
+Worker restart and exact ranges passed
+Replacement, activation, isolation and EOF passed {
+  frames: 102,
+  time: 2,
+  src: 'http://127.0.0.1:53920/stream?session=[redacted]&mediaId=c5d3736a-020a-4ce6-bb7f-8ed7eb4374ed',
+  owned: 8,
+  progress: 'Downloaded: 8/8 chunks (100%) | Buffered: 0.0 s',
+  blocked: 1
+}
+tail presented frames 17 time 0.711885 chunks 34 178
+silent presented frames 17 time 0.7165 chunks 32 166
+No unexpected browser errors

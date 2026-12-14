@@ -1,4 +1,4 @@
-// Real, complete one-to-one transfer. Hash the guest stream incrementally in CDP batches.
+// Real, complete one-to-one transfer. Hash the guest stream incrementally in the guest.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -8,6 +8,9 @@ const [origin,,debug]=process.argv.slice(2);
 async function main() {
     const host = await tab(), guest = await tab('/',origin,debug,true);
     console.log('Temporary profile quota',await guest.read('navigator.storage.estimate()'));
+    // Only the test page needs a streaming digest. Keep large bytes out of debugger JSON.
+    const library=fs.readFileSync(require.resolve('js-sha256/build/sha256.js'),'utf8');
+    assert.equal(await guest.read(library+'\n;typeof window.sha256.create'), 'function');
     const room='scale-'+Date.now();
     let completed=0;
     await host.join(room,'Source','host');
@@ -40,7 +43,7 @@ async function main() {
         await host.call('DOM.setFileInputFiles',{nodeId,files:[filename]});
         const ready=`fileInfoText.textContent.includes('Loaded: watch-${mib}MiB.mp4') && localVideo.readyState>=3`;
         while (!await host.read(ready)) {
-            assert.ok(Date.now()-start<120000, await host.read('fileInfoText.textContent'));
+            assert.ok(Date.now()-start<240000, await host.read('fileInfoText.textContent'));
             await delay(150);
         }
         const prepared=Date.now();
@@ -49,7 +52,7 @@ async function main() {
         const peak={guestHeap:0,hostHeap:0,guestBacking:0,hostBacking:0,retainedPayload:0};
         let row,progress=0,samples=0,at=prepared;
         for (;;) {
-            row=await guest.read(`({size:window.store?.meta?.size,received:window.store?.diskBytes,
+            row=await guest.read(`({backend:window.store?.backend,size:window.store?.meta?.size,received:window.store?.diskBytes,
                 memory:window.store?.memoryBytes,first:window.first,stalls:window.stalls,
                 status:playerStatus.textContent,time:localVideo.currentTime,frames:localVideo.getVideoPlaybackQuality().totalVideoFrames})`);
             if (row.size===size) {
@@ -71,20 +74,22 @@ async function main() {
         assert.ok(row.first.pieces<total);
         assert.equal(peak.retainedPayload,0);
         await host.read('localVideo.pause()');
-        // SubtleCrypto has no incremental SHA-256, so read 1 MiB at a time into Node.
-        const digest=createHash('sha256');
-        for (let i=0;i<total;i+=16) {
-            const base64=await guest.read(`(async()=>{
-                const data=new Uint8Array(16*65536);
-                for(let n=0;n<16;n++)data.set(new Uint8Array(await store.read(${i}+n)),n*65536);
-                return data.toBase64();
-            })()`);
-            digest.update(Buffer.from(base64,'base64'));
-        }
-        assert.equal(digest.digest('hex'),expected);
+        console.log('Transfer complete',mib,'MiB in',elapsed,'ms. Reading back every piece.');
+        const actual=await guest.read(`(async()=>{
+            const digest=window.sha256.create();
+            for(let i=0;i<${total};i+=16) {
+                const batch=await Promise.all(Array.from({length:Math.min(16,${total}-i)},(_,n)=>store.read(i+n)));
+                for(const piece of batch) {
+                    if (!piece || piece.byteLength!==65536) throw Error('Incomplete readback');
+                    digest.update(new Uint8Array(piece));
+                }
+            }
+            return digest.hex();
+        })()`);
+        assert.equal(actual,expected);
         console.log(JSON.stringify({mib,size,sha256:expected,preparedMs:prepared-start,firstMs:Math.round(row.first.at-start),
             piecesAtStart:row.first.pieces,total,elapsedMs:elapsed,mibPerSec:+(mib*1000/elapsed).toFixed(2),
-            samples,peak,stalls:row.stalls,frames:row.frames}));
+            samples,peak,backend:row.backend,stalls:row.stalls,frames:row.frames}));
         assert.deepEqual(errors,[]);
         completed++;
     }

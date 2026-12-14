@@ -26,6 +26,7 @@
     "@types/node": "24.19.5",
     "eslint": "10.17.0",
     "globals": "17.15.0",
+    "js-sha256": "1.1.0",
     "typescript": "7.0.2"
   },
   "private": true

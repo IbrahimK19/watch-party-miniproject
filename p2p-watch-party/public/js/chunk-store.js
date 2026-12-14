@@ -97,8 +97,80 @@ class IndexedPieces {
     }
 }
 
+// A worker holds one exclusive file per generation. Node module tests and
+// browsers without synchronous file access keep the IndexedDB path.
+class FilePieces {
+    constructor(meta) {
+        this.worker = new Worker(new URL('./file-worker.js',import.meta.url),{type:'module'});
+        this.jobs = new Map();
+        this.nextId = 0;
+        this.worker.onmessage = ({data}) => {
+            if (data.closed) return this.dispose();
+            if (data.unsupported && !this.closed) {
+                this.worker.terminate();
+                this.fallback=new IndexedPieces();
+                for (const job of this.jobs.values()) {
+                    clearTimeout(job.timer);
+                    this.run(job.index,job.bytes).then(job.resolve,job.reject);
+                }
+                this.jobs.clear();
+                return;
+            }
+            const job=this.jobs.get(data.id);
+            if (!job) return;
+            clearTimeout(job.timer);
+            this.jobs.delete(data.id);
+            if (data.error) job.reject(new DOMException(data.error,data.name));
+            else job.resolve(data.bytes);
+        };
+        this.worker.onerror = () => this.dispose();
+        this.worker.postMessage({size:meta.size,chunkSize:meta.chunkSize});
+    }
+    run(index,bytes) {
+        if (this.fallback && !this.closed) return bytes ? this.fallback.put(index,bytes) : this.fallback.read(index);
+        if (this.closed || this.jobs.size>=128) return Promise.reject(Error('Cache unavailable'));
+        const id=++this.nextId;
+        return new Promise((resolve,reject)=>{
+            const timer=setTimeout(()=>this.dispose(),30000);
+            this.jobs.set(id,{resolve,reject,timer,index,bytes});
+            this.worker.postMessage({id,index,bytes});
+        });
+    }
+    put(index,bytes) { return this.run(index,bytes); }
+    read(index) { return this.run(index); }
+    // Logical eviction removes the owning index. Its slot can be overwritten.
+    async delete() { return; }
+    dispose() {
+        clearTimeout(this.timeout);
+        this.closed=true;
+        for (const job of this.jobs.values()) {
+            clearTimeout(job.timer);
+            job.reject(Error('Cache worker closed'));
+        }
+        this.jobs.clear();
+        this.worker.terminate();
+    }
+    close() {
+        if (this.closed) return;
+        this.closed=true;
+        if (this.fallback) return this.fallback.close();
+        this.worker.postMessage({close:true});
+        this.timeout=setTimeout(()=>this.dispose(),3000);
+    }
+}
+
+function createStore(meta) {
+    if (meta.size>64*1024**2 && globalThis.navigator?.locks && globalThis.Worker &&
+        globalThis.navigator.storage?.getDirectory)
+        return new FilePieces(meta);
+    return new IndexedPieces();
+}
+
 export class ChunkStore {
-    constructor(createDisk = () => new IndexedPieces()) {
+    get backend() {
+        return this.disk instanceof FilePieces && !this.disk.fallback ? 'OPFS' : this.disk ? 'IndexedDB' : 'Memory';
+    }
+    constructor(createDisk = createStore) {
         this.createDisk = createDisk;
         this.chunks = new Map();
         this.owned = new Set();
@@ -146,7 +218,7 @@ export class ChunkStore {
         }
         generation.add(index);
         try {
-            this.disk ??= this.createDisk();
+            this.disk ??= this.createDisk(meta);
             await this.disk.put(index,buffer);
             if (generation !== this.pending) return false;
             this.diskPieces.set(index,buffer.byteLength);

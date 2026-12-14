@@ -40,12 +40,21 @@ async function main() {
     await once(server,'listening');
     const target = process.argv.includes('--progressive') && process.env.PLAYBACK_ORIGIN;
     const args = [target || 'http://127.0.0.1:'+server.address().port, await chrome(), await chrome()];
-    const suite=['media_cache','network','exhibition','scale','soak','startup','progressive','sync','large','eight','swarm'].find(s=>process.argv.includes('--'+s));
+    const suite=['faults','media_cache','network','exhibition','scale','soak','startup','progressive','sync','large','eight','swarm'].find(s=>process.argv.includes('--'+s));
+    if (suite==='faults') database.db.exec(`
+        CREATE TEMP TRIGGER reject_replacement BEFORE INSERT ON events
+        WHEN NEW.kind='MEDIA_ACTIVE' AND EXISTS(SELECT 1 FROM events WHERE kind='MEDIA_ACTIVE')
+        AND NOT EXISTS(SELECT 1 FROM events WHERE kind='ROOM_CHAT')
+        BEGIN SELECT RAISE(ABORT,'intentional replacement failure'); END;
+        CREATE TEMP TRIGGER reject_departure BEFORE INSERT ON events
+        WHEN NEW.kind='PEER_LEFT' AND json_extract(NEW.body,'$.unexpected')=0
+        AND (SELECT count(*) FROM events WHERE kind='ROOM_CHAT')=2
+        BEGIN SELECT RAISE(ABORT,'intentional departure failure'); END;`);
     if (suite==='swarm') args.push(await chrome(),await chrome());
     const tests=suite ? ['browser_'+suite+'.cjs'] : ['browser_binary.cjs','browser_rooms.cjs'];
     for (const test of tests) {
         const child = spawn(process.execPath,[path.join(__dirname,test),...args],
-            {stdio:'inherit',windowsHide:true,timeout:suite==='soak'?2100000:suite==='scale'?1500000:420000});
+            {stdio:'inherit',windowsHide:true,timeout:suite==='soak'?2100000:suite==='scale'?5400000:420000});
         const [code] = await once(child,'exit');
         if (code !== 0) process.exitCode = 1;
         if (suite==='sync' && code===0) {

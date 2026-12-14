@@ -1,0 +1,9 @@
+> p2p-watch-party@2.0.0 benchmark
+> node tests/run_all_benchmarks.js && node tests/state_benchmark.cjs && node tests/state_benchmark.cjs --degraded
+
+{"source":"deterministic simulation","controller":"seek over 50 ms","samples":1200,"seeks":9,"adjustments":0,"meanMs":19.833284415515784,"medianMs":16.44288877042399,"p95Ms":42.49377302529922,"maxMs":1511.324722344952}
+{"source":"deterministic simulation","controller":"predictive","samples":1200,"seeks":1,"adjustments":224,"meanMs":38.24505296986843,"medianMs":22.00297411772567,"p95Ms":140.50447166758318,"maxMs":1508.9856971673753}
+{"enabled":false,"pongDelayMs":0,"windowMs":250,"rttMs":17.286,"inputs":60,"ingress":8773,"outputs":120,"egress":20084,"totalMessages":180,"totalBytes":28857,"writes":60,"p50Ms":91.864,"p95Ms":252.215}
+{"enabled":true,"pongDelayMs":0,"windowMs":250,"rttMs":2.602,"inputs":60,"ingress":8773,"outputs":26,"egress":4358,"totalMessages":86,"totalBytes":13131,"writes":13,"p50Ms":107.694,"p95Ms":430.113}
+{"enabled":false,"pongDelayMs":350,"windowMs":3000,"rttMs":363.418,"inputs":60,"ingress":8773,"outputs":120,"egress":20084,"totalMessages":180,"totalBytes":28857,"writes":60,"p50Ms":81.28,"p95Ms":207.057}
+{"enabled":true,"pongDelayMs":350,"windowMs":3000,"rttMs":351.465,"inputs":60,"ingress":8773,"outputs":4,"egress":672,"totalMessages":64,"totalBytes":9445,"writes":2,"p50Ms":162.577,"p95Ms":2456.05}

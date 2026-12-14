@@ -1,0 +1,36 @@
+name: Watch party regression
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: p2p-watch-party
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: p2p-watch-party/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm run smoke
+      - run: npm audit --omit=dev
+      - name: Prepare browser fixtures
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          echo "CHROME_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          node tests/mp4_fixtures.cjs | tee "$RUNNER_TEMP/fixtures.txt"
+          echo "MP4_FIXTURES=$(awk '/^Fixture directory/ {print $3}' "$RUNNER_TEMP/fixtures.txt")" >> "$GITHUB_ENV"
+      - run: node tests/run_binary.cjs
+      - run: node tests/run_binary.cjs --media_cache
+      - run: node tests/run_binary.cjs --progressive
+      - run: node tests/run_binary.cjs --sync
+      - run: node tests/run_binary.cjs --swarm
+      - run: node tests/run_binary.cjs --faults
+      - run: node tests/run_binary.cjs --network

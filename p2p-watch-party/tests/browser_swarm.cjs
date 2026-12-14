@@ -114,6 +114,10 @@ async function run(count,loss=false,mode=null){
             await waitFor(()=>p.read("localVideo.paused && swarmStatsText.textContent.includes('1 unavailable')"));
             assert.equal(await p.read('store.has(60)'),false);
         }
+        await Promise.all([first,last].map(p=>p.read('store.delete(70)')));
+        for (const p of [first,last])
+            await waitFor(()=>p.read("swarmStatsText.textContent.includes('2 unavailable')"));
+        console.log('Expired advertisements retracted after a scoped negative response');
         await first.click('leaveRoomBtn');
         await waitFor(async()=>!(await last.rows()).length);
         console.log('Host loss: recovered 40 from guest, 60 unavailable, no authority');

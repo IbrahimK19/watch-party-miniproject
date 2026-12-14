@@ -33,12 +33,20 @@ async function exercise() {
     await other.put(0,new Uint8Array(CHUNK_SIZE).fill(55).buffer);
     const first = new Uint8Array(await store.read(0))[0];
     const second = new Uint8Array(await other.read(0))[0];
+    const large = new ChunkStore();
+    const bigMeta={...meta,size:100*1024**2,totalChunks:1600};
+    large.configure(bigMeta);
+    await large.put(0,new Uint8Array(CHUNK_SIZE).fill(43).buffer);
+    await large.put(1599,new Uint8Array(CHUNK_SIZE).fill(76).buffer);
+    const largeCache=[large.backend,new Uint8Array(await large.read(0))[0],
+        new Uint8Array(await large.read(1599))[0],large.memoryBytes,large.diskBytes];
+    large.clear();
     const {memoryBytes,diskBytes,size} = store;
     const stale = store.put(0,new ArrayBuffer(CHUNK_SIZE));
     stream.clear();
     store.clear();
     other.clear();
-    return {memoryBytes,diskBytes,size,total,writeMs,first,second,crossing,last,
+    return {largeCache,memoryBytes,diskBytes,size,total,writeMs,first,second,crossing,last,
         status:response.status,duplicate:await stale};
 }
 
@@ -57,6 +65,12 @@ async function main() {
     await waitFor(() => page.read("location.pathname==='/js/byte-range.js' && document.readyState==='complete'"));
     const metrics = await page.read('('+exercise+')()');
     console.log('IndexedDB cache and worker byte ranges',metrics);
+    assert.deepEqual(metrics.largeCache,['OPFS',43,76,0,131072]);
+    await waitFor(()=>page.read(`(async()=>{
+        const root=await navigator.storage.getDirectory();
+        for await (const name of root.keys()) if (name.startsWith('watch-video-')) return false;
+        return true;
+    })()`));
     assert.equal(metrics.memoryBytes,0);
     assert.equal(metrics.diskBytes,32 * 1024 ** 2 + 1);
     assert.equal(metrics.size,metrics.total);

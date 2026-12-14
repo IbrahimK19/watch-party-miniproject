@@ -1,0 +1,4 @@
+> p2p-watch-party@2.0.0 smoke
+> node tools/smoke.cjs
+
+Production package passed assets, headers, status and authorized WebSocket smoke

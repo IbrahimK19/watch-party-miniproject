@@ -13,7 +13,8 @@ export class TelemetryStore {
         const headers = [
             'Timestamp', 'GlobalTime', 'VideoTimeSec', 'SkewMs',
             'PlaybackRate', 'SyncStatus', 'HardSeeks', 'ChunksOwned',
-            'TotalChunks', 'PeersCount', 'RttMs', 'OffsetMs'
+            'TotalChunks', 'PeersCount', 'RttMs', 'OffsetMs',
+            'Origin','UserAgent','Samples','FixtureBytes','BufferSec','WindowMs','Snapshot/Seek/Pause/Drift'
         ];
         const rows = [headers.join(',')];
         for (const entry of this.entries) {
@@ -29,7 +30,10 @@ export class TelemetryStore {
                 entry.totalChunks,
                 entry.peersCount,
                 entry.rttMs,
-                entry.offsetMs
+                entry.offsetMs,
+                entry.simulated ? "measured after drift injection" : "measured",
+                JSON.stringify(globalThis.navigator?.userAgent || "unknown"),
+                this.entries.length,entry.fixtureBytes,entry.buffer,entry.windowMs,entry.seekReasons
             ].join(','));
         }
         return rows.join('\n');
