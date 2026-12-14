@@ -4,3 +4,10 @@ p2p-watch-party/node_modules/
 .large-qa-*/
 
 p2p-watch-party/data/
+
+.env
+.env.*
+!.env.example
+p2p-watch-party/dist/
+p2p-watch-party/test-output/
+*.sqlite*

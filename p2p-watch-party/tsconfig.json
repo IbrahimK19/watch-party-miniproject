@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "allowJs": true, "checkJs": true, "strict": true, "noEmit": true,
+    "target": "ES2023", "module": "NodeNext", "types": [],
+    "lib": ["ES2023","DOM","DOM.Iterable"]
+  },
+  "include": ["public/js/network-policy.js", "public/js/sync-controller.js", "public/js/binary-transfer.js"]
+}

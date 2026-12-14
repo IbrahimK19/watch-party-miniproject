@@ -1,5 +1,7 @@
 # Product Requirements Document
 
+**Current override** — Read REQUIREMENTS.md and SYNOPSIS.md before this historical plan. DR-03 is retired. Network blocks carry 16 KiB, four per full verification piece. Current tests require at most 250 ms p95 drift.
+
 ## 2026-12-13 playback amendment
 
 The current playback milestone limits supported media to the documented H.264 MP4 fixtures with front or trailing indexes and optional AAC audio in the README. This supersedes the wider container requirements below for this milestone. A trusted HTTPS origin or local loopback is required for the guest player.

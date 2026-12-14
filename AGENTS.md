@@ -63,3 +63,9 @@ A task is complete only when:
 
 If a task cannot be verified, mark it UNVERIFIED,
 not COMPLETE.
+
+## Branch workflow
+
+Read docs/PROGRESS.md first. The 2026-12-13 brief supersedes DR-03. Preserve 16 KiB data blocks, 64 KiB verification pieces and player byte ranges separately. Only room-scoped control metadata may enter SQLite. Never expose capability fragments, RTC credentials or SDP in logs. Keep server CommonJS and browser ES modules separate. Use strict JSDoc types on extracted algorithms, explicit parsing at trust boundaries and one test for each reproduced failure.
+
+In p2p-watch-party run npm ci, npm run check, npm run smoke, npm run benchmark and node tests/run_binary.cjs with relevant flags. Use an isolated temporary directory with sufficient disk. Reverify room, byte and playback invariants before committing. Record failures as well as successful reruns in docs. Label simulated inputs, never infer WAN or relay coverage from loopback. Keep docs/PROGRESS.md current, including pending tests and exact continuation commands.

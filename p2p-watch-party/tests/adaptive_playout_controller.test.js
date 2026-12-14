@@ -70,6 +70,7 @@ test('Adaptive Playout Controller vs Naive Hard-Seek Comparative Evaluation', as
         console.log(`Adaptive Playout (AMP) Hard Seeks: ${amp.hardSeeks} (Smooth continuous playout)`);
         console.log(`AMP Mean Drift: ${(ampTotalDrift / (DURATION_SEC / DT) * 1000).toFixed(1)} ms`);
 
+        assert.ok(Number.isFinite(naiveTotalDrift));
         // Assert AMP resulted in ZERO disruptive hard seeks for normal drift
         assert.strictEqual(amp.hardSeeks, 0, 'Adaptive Playout Controller must not trigger disruptive hard seeks on small drift');
         assert.ok(naive.hardSeeks >= 3, 'Naive approach triggers frequent disruptive seeks on drift');
@@ -80,7 +81,7 @@ test('Adaptive Playout Controller vs Naive Hard-Seek Comparative Evaluation', as
         amp.currentTime = 10.0;
         const hostTime = 45.0; // Host jumped forward 35 seconds (chapter seek)
 
-        const res = amp.tick(0.1, hostTime);
+        amp.tick(0.1, hostTime);
         assert.strictEqual(amp.hardSeeks, 1, 'Major seek must trigger hard seek');
         assert.ok(Math.abs(amp.currentTime - hostTime) < 0.1);
         assert.strictEqual(amp.playbackRate, 1.0);

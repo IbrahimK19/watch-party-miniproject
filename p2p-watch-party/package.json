@@ -5,12 +5,28 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test tests/*.test.js && node tests/run_all_benchmarks.js",
-    "benchmark": "node tests/run_all_benchmarks.js"
+    "dev": "node --watch server.js",
+    "test": "node --test tests/*.test.js",
+    "lint": "eslint public server server.js tools tests",
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "npm run typecheck && node tools/build.cjs",
+    "check": "npm run lint && npm run build && npm test",
+    "migrate": "node tools/migrate.cjs",
+    "smoke": "node tools/smoke.cjs",
+    "benchmark": "node tests/run_all_benchmarks.js && node tests/state_benchmark.cjs && node tests/state_benchmark.cjs --degraded",
+    "browser": "node tests/run_binary.cjs"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",
     "express": "^4.19.2",
-    "ws": "^8.16.0"
-  }
+    "ws": "8.23.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.5",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
+    "typescript": "7.0.2"
+  },
+  "private": true
 }
