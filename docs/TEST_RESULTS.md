@@ -14,7 +14,7 @@ Windows, Node 26.12.0, Chrome 158.0.8127.108 and independent local browser profi
 | Clock and correction | Healthy 30-minute run before final UI changes, 1,737 pairs, absolute median 33.638 ms and p95 59.074 ms. Short injected +450, −450 and +1500 ms tests required 0, 0 and 1 corrective seeks. | [Soak](evidence/soak.csv), [sync](evidence/sync.json) |
 | Weak connection | Limited link below media bitrate stalled. Playback recovered after a four-second injected bulk blackout. Both reconstructed hashes matched. | [Network](evidence/network-final.log) |
 | Diagnostics | Two real WebSockets, 60 inputs. Local totals 180 to 86 messages, 28,857 to 13,131 B. Injected 350 ms pong delay gave 180 to 64 messages and 28,857 to 9,445 B. Higher delivery latency. Controller baseline is a separate deterministic simulation. | [Benchmarks](evidence/benchmarks.log) |
-| Disk cache | Verified IndexedDB ranges and OPFS writes. 100 and 500 MiB readbacks matched. 1 GiB matched in full but browser logged HTTP 503. **Failed overall**. 2 GiB pending verification. | [Cache](evidence/cache-after.log), [scale](evidence/scale-summary.log) |
+| Disk cache | Verified IndexedDB ranges and OPFS writes. 100 and 500 MiB readbacks matched. 1 GiB matched in full but browser logged HTTP 503. **Failed overall**. 2 GiB stopped at 1,441,792 B with an HTTP 503 and storage error before playback. **Failed**. | [Cache](evidence/cache-after.log), [scale](evidence/scale-summary.log) |
 
 ## Repeat locally
 

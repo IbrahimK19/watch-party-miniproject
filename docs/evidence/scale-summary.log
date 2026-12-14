@@ -4,3 +4,10 @@
 Isolated 1024 MiB rerun with test-only incremental SHA-256. Exit 1 due to an unexpected HTTP 503 on /stream.
 {"mib":"1024","size":1073741824,"sha256":"79f3ae4d470ef813d3f7ca30616ec1d0c7e5b50643a3675219ecec48a28760bb","preparedMs":6444,"firstMs":33380,"piecesAtStart":69,"total":16384,"elapsedMs":330442,"mibPerSec":3.1,"samples":644,"peak":{"guestHeap":17576448,"hostHeap":5560500,"guestBacking":65594020,"hostBacking":25149828,"retainedPayload":0},"backend":"OPFS","stalls":0,"frames":7298}
 +       text: 'Failed to load resource: the server responded with a status of 503 ()',
+Isolated 2048 MiB run. Exit 1. Browser storage error and HTTP 503 on /stream. No completed digest.
+Temporary profile quota { quota: 10737418240, usage: 0, usageDetails: {} }
+Host prepared 2048 MiB in 12436 ms
+{"mib":"2048","progress":1441792,"peak":{"guestHeap":5797976,"hostHeap":10588092,"guestBacking":5020775,"hostBacking":46039595,"retainedPayload":0},"status":"Loading MP4...","time":0}
+{"mib":"2048","progress":1441792,"peak":{"guestHeap":5797976,"hostHeap":10588092,"guestBacking":5020775,"hostBacking":46039595,"retainedPayload":0},"status":"Waiting for a playable range. Check the source or retry.","time":0}
+'Browser storage unavailable. Allow site storage and rejoin, or try a file up to 32 MiB.'
+      text: 'Failed to load resource: the server responded with a status of 503 ()',
