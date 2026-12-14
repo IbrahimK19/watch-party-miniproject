@@ -11,3 +11,5 @@ p2p-watch-party/data/
 p2p-watch-party/dist/
 p2p-watch-party/test-output/
 *.sqlite*
+/watch-party-handoff*.zip
+/watch-party-handoff*.sha256

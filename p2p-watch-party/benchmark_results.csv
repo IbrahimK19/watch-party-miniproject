@@ -1,7 +1,8 @@
-Metric_Category,Test_Scenario,Metric_Name,Baseline_Naive,Proposed_Improved,Improvement_Delta
-File_Distribution,6_Guests_100MB_File,Host_Upload_MB,600,118.0,-80.3%
-File_Distribution,6_Guests_100MB_File,Completion_Time_Sec,600,138,-77.0%
-File_Distribution,6_Guests_100MB_File,Guest_Seeding_Offload,0%,80.3%,+80.3%
-Media_Sync,120s_Playback_30ms_Jitter,Hard_Seek_Count,308,0,-308 seeks
-Media_Sync,120s_Playback_30ms_Jitter,Mean_Playout_Drift_Ms,34.5,25.7,8.8 ms
-Media_Sync,120s_Playback_30ms_Jitter,Time_Outside_30ms_Tol_Sec,59.6,45.2,Stabilized
+source,scenario,metric,baseline,proposed
+browser_swarm,3_members_paused,host_payload_bytes,23215462,16006502
+deterministic_controller_simulation,1200_samples,corrective_seeks,9,1
+deterministic_controller_simulation,1200_samples,p95_absolute_ms,42.493773,140.504472
+websocket_sqlite,60_reports_local,total_bytes,28857,13131
+websocket_sqlite,60_reports_local,diagnostic_writes,60,13
+websocket_sqlite,60_reports_350ms_pong_delay,total_bytes,28857,9445
+websocket_sqlite,60_reports_350ms_pong_delay,diagnostic_writes,60,2

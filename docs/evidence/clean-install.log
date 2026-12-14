@@ -1,0 +1,135 @@
+﻿v26.12.0
+11.20.0
+npm ci --no-fund
+
+added 156 packages, and audited 157 packages in 18s
+
+found 0 vulnerabilities
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   better-sqlite3@13.2.0 (install: node-gyp rebuild)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+npm run check
+
+> p2p-watch-party@2.0.0 check
+> npm run lint && npm run build && npm test
+
+
+> p2p-watch-party@2.0.0 lint
+> eslint public server server.js tools tests
+
+
+> p2p-watch-party@2.0.0 build
+> npm run typecheck && node tools/build.cjs
+
+
+> p2p-watch-party@2.0.0 typecheck
+> tsc -p tsconfig.json
+
+Verified static modules and server syntax. Production tree ready in dist.
+
+> p2p-watch-party@2.0.0 test
+> node --test tests/*.test.js
+
+
+--- 60s Playback Drift Simulation Results ---
+Naive Baseline Hard Seeks: 3 (Audio/Video stutter interruptions)
+Adaptive Playout (AMP) Hard Seeks: 0 (Smooth continuous playout)
+AMP Mean Drift: 16.7 ms
+▶ Adaptive Playout Controller vs Naive Hard-Seek Comparative Evaluation
+  ✔ Small drift scenario with clock skew: AMP achieves 0 hard seeks while Naive triggers dozens (48.1495ms)
+  ✔ Large seek scenario: AMP safely detects major drift and performs intentional hard seek (0.6838ms)
+✔ Adaptive Playout Controller vs Naive Hard-Seek Comparative Evaluation (92.6807ms)
+✔ metadata and chunk bounds, including short tail (40.9036ms)
+✔ segmentation, stale requests, wrong identity, overlong and incomplete data (8.4212ms)
+✔ corrupt chunk and expired verification cannot commit (5.2232ms)
+✔ bulk queue enforces byte and item caps, drains in order and cancels on close (19.8096ms)
+✔ 16 KiB blocks remain aligned even on a smaller SCTP link, including final tail (24.8045ms)
+✔ whole resource, inclusive ranges, suffixes, clipping and single byte EOF (7.545ms)
+✔ unsupported, malformed, unsafe and unsatisfiable byte ranges (0.666ms)
+▶ BitTorrent-Style Swarm Scheduler & Seeding Tests
+  ✔ Adler32 Checksum verification detects corrupt chunks (1.9899ms)
+  ✔ ChunkStore preserves payload and ownership independently (2.7178ms)
+  ✔ Scheduler prioritizes urgent playback range before background chunks (1.05ms)
+  ✔ Scheduler prioritizes rarest chunk across peers in background (0.3854ms)
+  ✔ Multi-Guest Seeding: Guest B downloads directly from Guest A without Host involvement (0.6254ms)
+✔ BitTorrent-Style Swarm Scheduler & Seeding Tests (47.1073ms)
+Socket error Max payload size exceeded
+✔ Live signaling admission, routing, departure and recovery (261.147ms)
+✔ small files use the existing memory API, enforce lengths and count duplicates once (3.8824ms)
+✔ disk ownership is advertised only after commit and the final piece may be short (3.5659ms)
+✔ late writes and reads cannot leak into a replacement file even with identical metadata (11.0961ms)
+✔ a quota abort is actionable and never falls back to unbounded memory (9.0698ms)
+✔ worker cancellation and replacement invalidate pending asynchronous disk reads (51.275ms)
+✔ movie index can follow a large extended-size mdat without reading the payload (66.9058ms)
+✔ reject truncated, missing and fragmented indexes and invalid remote offsets (94.7747ms)
+✔ selected ICE path covers local and remote relay and missing reports (3.5859ms)
+✔ aggregate pacing respects upload limit, locally starved video and clock noise (1.0919ms)
+✔ negotiation error labels exclude session descriptions and identifiers (0.4131ms)
+✔ concurrent SQLite authors converge in either order and causal successors win (1761.2047ms)
+✔ transaction rolls back snapshot and all events, including failed admission (1395.4764ms)
+✔ restart preserves committed events and control, fences authority, rejects expired rooms (1483.2498ms)
+✔ RTT changes adjust anchored deadlines, stale sequences never replace new state (497.9524ms)
+✔ separate Node processes restart a live room without resurrecting a host (4147.8778ms)
+✔ private status, origin checks, ICE, binary rejection and transactional host termination (485.2383ms)
+✔ progress advances only the author component and concurrent buffer reports converge (82.2688ms)
+✔ migration installs room invariants and caps event history with a replay horizon (269.6377ms)
+✔ probe smoothing, hysteresis, degradation, recovery and stale samples (1.1742ms)
+✔ delayed compaction cannot replace a more recent report, failed writes retain pending progress (13.3339ms)
+✔ v1 migration preserves pre-existing state and installs triggers once per database (2178.7635ms)
+✔ origin, configuration, slow receiver and 2 GiB piece limits (1.3392ms)
+✔ Signaling validation accepts bounded browser and legacy frames (2.3374ms)
+✔ Reject malformed fields before membership or signal dispatch (0.5484ms)
+✔ Version one envelope binds room and validates before dispatch (4.1313ms)
+✔ player reads take priority, receivers split the next window and backfill after seeking (54.6127ms)
+✔ verified guest seed preferred, stalled and saturated sources bypassed (15.8312ms)
+✔ imminent deadlines precede rarities on both sides of a seek (3.5196ms)
+✔ coverage requires a connected owner and the authoritative hash (0.8273ms)
+✔ four timestamps remove server processing and tolerate jitter, spikes and reordering (3.45ms)
+✔ projection, freshness, role, epoch, sequence and media isolation (1.4441ms)
+✔ both signs converge under jitter with bounded rate and no seek (22.2631ms)
+✔ hold during stalls, cooldown, verified buffer and paused late join (2.89ms)
+✔ an explicit end reaches EOF even within the normal deadband (3.9958ms)
+✔ reject speeds outside the room clock and avoid accelerating near underrun (1.6824ms)
+✔ RoomManager retains first host and isolates rooms (7.1096ms)
+✔ RoomManager promotes first remaining peer on host departure (1.6026ms)
+✔ Clock pong retains existing protocol fields (1.3457ms)
+✔ State compaction preserves critical updates and coalesces redundant types (0.4413ms)
+✔ InMemoryDatabase preserves map get/set/delete behavior (0.444ms)
+✔ SyncController preserves deadband, rate, and hard-seek zones (3.9395ms)
+✔ ChunkScheduler preserves urgent-first and rarest-first ranking (3.3098ms)
+✔ TelemetryStore preserves entry cap and CSV columns (4.5732ms)
+✔ UI escaping preserves literals and formats bytes (2.858ms)
+✔ Media projection and peer health preserve existing semantics (4.5783ms)
+ℹ tests 62
+ℹ suites 0
+ℹ pass 62
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6555.2172
+npm run migrate
+
+> p2p-watch-party@2.0.0 migrate
+> node tools/migrate.cjs
+
+Schema 2
+Integrity check passed
+npm ci --omit=dev --no-fund
+
+added 71 packages, and audited 72 packages in 8s
+
+found 0 vulnerabilities
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   better-sqlite3@13.2.0 (install: node-gyp rebuild)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+npm run smoke
+
+> p2p-watch-party@2.0.0 smoke
+> node tools/smoke.cjs
+
+Production package passed assets, headers, status and authorized WebSocket smoke
+npm audit
+found 0 vulnerabilities
